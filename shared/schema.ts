@@ -21,6 +21,8 @@ export const users = pgTable("users", {
   role: varchar("role", { length: 20 }).notNull().default('user'), // 'user', 'admin'
   subscriptionStartedAt: timestamp("subscription_started_at"),
   subscriptionExpiresAt: timestamp("subscription_expires_at"),
+  subNearExpiryNotificationSent: integer("sub_near_expiry_notification_sent").notNull().default(0),
+  subExpiredNotificationSent: integer("sub_expired_notification_sent").notNull().default(0),
   lastActiveAt: timestamp("last_active_at"),
   referralCode: text("referral_code").unique(),
   referredById: varchar("referred_by_id").references((): any => users.id, { onDelete: 'set null' }),
@@ -141,6 +143,18 @@ export const promoRedemptions = pgTable("promo_redemptions", {
   unq: uniqueIndex("promo_user_unq").on(t.promoCodeId, t.userId),
 }));
 
+export const payments = pgTable("payments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  orderId: varchar("order_id", { length: 100 }).notNull().unique(),
+  paymentId: varchar("payment_id", { length: 100 }),
+  userId: varchar("user_id").references(() => users.id, { onDelete: 'cascade' }),
+  type: varchar("type", { length: 50 }).notNull(), // 'credit', 'subscription'
+  plan: varchar("plan", { length: 50 }),
+  amount: integer("amount").notNull().default(0), // in paise
+  status: varchar("status", { length: 20 }).notNull().default('captured'),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const insertAlbumSchema = createInsertSchema(albums).omit({
   id: true,
   createdAt: true,
@@ -172,3 +186,4 @@ export type InsertReferral = z.infer<typeof insertReferralSchema>;
 export type Exhibition = typeof exhibitions.$inferSelect;
 export type KioskLead = typeof kioskLeads.$inferSelect;
 export type PromoCode = typeof promoCodes.$inferSelect;
+export type Payment = typeof payments.$inferSelect;

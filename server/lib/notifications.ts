@@ -1,7 +1,7 @@
 import { db } from "../db";
 import { albums, users, settings } from "../../shared/schema";
-import { and, eq, isNotNull, lte } from "drizzle-orm";
-import { sendAlbumNearExpiryEmail, sendAlbumExpiredEmail } from "./email";
+import { and, eq, isNotNull, lte, gt, ne } from "drizzle-orm";
+import { sendAlbumNearExpiryEmail, sendAlbumExpiredEmail, sendSubscriptionReminder, sendSubscriptionExpiredEmail } from "./email";
 import { sendWhatsAppNotification } from "./whatsapp";
 
 export async function checkAndSendAlbumExpiryNotifications() {
@@ -117,3 +117,100 @@ export async function checkAndSendAlbumExpiryNotifications() {
     console.error('[NOTIFICATIONS] Error running background notifications:', err);
   }
 }
+
+export async function checkAndSendSubscriptionExpiryNotifications() {
+  if (!db) {
+    console.log('[NOTIFICATIONS] Database connection not available for subscription expiry checks');
+    return;
+  }
+
+  const now = new Date();
+  const threeDaysFromNow = new Date(now.getTime() + (3 * 24 * 60 * 60 * 1000));
+
+  console.log(`[NOTIFICATIONS] Running subscription expiry checks...`);
+
+  try {
+    // 1. Near Expiration check (subscriptionExpiresAt <= now + 3 days, > now, subNearExpiryNotificationSent = 0, plan != 'free')
+    const nearExpiryUsers = await db.select({
+      user: users,
+      setting: settings,
+    })
+    .from(users)
+    .leftJoin(settings, eq(users.id, settings.userId))
+    .where(
+      and(
+        isNotNull(users.subscriptionExpiresAt),
+        lte(users.subscriptionExpiresAt, threeDaysFromNow),
+        gt(users.subscriptionExpiresAt, now),
+        eq(users.subNearExpiryNotificationSent, 0),
+        ne(users.plan, 'free')
+      )
+    );
+
+    for (const record of nearExpiryUsers) {
+      const { user, setting } = record;
+      const msLeft = new Date(user.subscriptionExpiresAt!).getTime() - now.getTime();
+      const daysLeft = Math.max(1, Math.ceil(msLeft / (1000 * 60 * 60 * 24)));
+
+      console.log(`[NOTIFICATIONS] User ${user.email} subscription (${user.plan}) expires in ${daysLeft} days. Sending alert...`);
+
+      // 1. Email Alert
+      await sendSubscriptionReminder(user.email, daysLeft, user.plan, user.name || undefined);
+
+      // 2. WhatsApp Alert
+      const phone = setting?.contactWhatsApp;
+      if (phone) {
+        const message = `Hello ${user.name || 'there'}! Reminder: Your EventFold ${user.plan.toUpperCase()} subscription will expire in ${daysLeft} days. Renew your subscription now to maintain uninterrupted access and unlimited album creation: https://www.eventfoldstudio.com/dashboard`;
+        await sendWhatsAppNotification(phone, message, 'Subscription Renewal');
+      }
+
+      // 3. Mark sent
+      await db.update(users)
+        .set({ subNearExpiryNotificationSent: 1 })
+        .where(eq(users.id, user.id));
+    }
+
+    // 2. Already Expired check (subscriptionExpiresAt <= now, subExpiredNotificationSent = 0)
+    const expiredUsers = await db.select({
+      user: users,
+      setting: settings,
+    })
+    .from(users)
+    .leftJoin(settings, eq(users.id, settings.userId))
+    .where(
+      and(
+        isNotNull(users.subscriptionExpiresAt),
+        lte(users.subscriptionExpiresAt, now),
+        eq(users.subExpiredNotificationSent, 0)
+      )
+    );
+
+    for (const record of expiredUsers) {
+      const { user, setting } = record;
+      const originalPlan = user.plan !== 'free' ? user.plan : 'Pro';
+
+      console.log(`[NOTIFICATIONS] User ${user.email} subscription has expired. Sending expiration notice and downgrading...`);
+
+      // 1. Email Alert
+      await sendSubscriptionExpiredEmail(user.email, originalPlan, user.name || undefined);
+
+      // 2. WhatsApp Alert
+      const phone = setting?.contactWhatsApp;
+      if (phone) {
+        const message = `Notice: Your EventFold ${originalPlan.toUpperCase()} subscription has expired and your account has transitioned to Basic mode. Your existing albums are safe. Renew now to restore full features: https://www.eventfoldstudio.com/dashboard`;
+        await sendWhatsAppNotification(phone, message, 'Subscription Expired');
+      }
+
+      // 3. Downgrade plan to 'free' and mark notification sent
+      await db.update(users)
+        .set({
+          plan: 'free',
+          subExpiredNotificationSent: 1
+        })
+        .where(eq(users.id, user.id));
+    }
+  } catch (err) {
+    console.error('[NOTIFICATIONS] Error running subscription expiry notifications:', err);
+  }
+}
+

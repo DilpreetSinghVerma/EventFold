@@ -26,13 +26,14 @@ export default function CreateAlbum() {
   });
 
   const isAdmin = ["admin@eventfold.com", "dilpreetsinghverma@gmail.com"].includes(user?.email || "");
-  const isLabPlan = ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user?.plan || '') || isAdmin;
+  const isSubscribed = user?.plan !== 'free' && user?.subscriptionExpiresAt && new Date(user.subscriptionExpiresAt) > new Date();
+  const isLabPlan = (isSubscribed && ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user?.plan || '')) || isAdmin;
   
   const searchParams = new URLSearchParams(window.location.search);
   const isLabMode = searchParams.get('mode') === 'lab';
 
   const isLimitReached = !isAdmin && (
-    (user?.plan === 'free' && (albums?.length || 0) >= 1 && (user?.credits || 0) <= 0) ||
+    (!isSubscribed && (albums?.length || 0) >= 1 && (user?.credits || 0) <= 0) ||
     (isLabMode && (user?.credits || 0) <= 0)
   );
 

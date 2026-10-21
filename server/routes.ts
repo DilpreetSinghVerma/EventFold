@@ -6,7 +6,7 @@ import { storage } from "./storage";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { insertAlbumSchema, insertFileSchema, users, albums, files, broadcasts, referrals } from "../shared/schema";
+import { insertAlbumSchema, insertFileSchema, users, albums, files, broadcasts, referrals, payments } from "../shared/schema";
 import { ZodError } from "zod";
 import Stripe from "stripe";
 import Razorpay from "razorpay";
@@ -261,10 +261,10 @@ export function registerRoutes(
 
       const user = await storage.getUser(userId);
       if (!user) return res.status(404).json({ error: "User not found" });
-
-      const isLabPlan = ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user.plan) || isAdmin;
+      const isUserSubscribed = user.plan !== 'free' && user.subscriptionExpiresAt && new Date(user.subscriptionExpiresAt) > new Date();
+      const isLabPlan = (isUserSubscribed && ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user.plan)) || isAdmin;
       if (!isLabPlan) {
-        return res.status(403).json({ error: "Lab Owner plan required to set custom album branding" });
+        return res.status(403).json({ error: "Active Lab Owner subscription required to set custom album branding" });
       }
 
       // 1. Upload logo buffer to R2 first (non-transactional)
@@ -444,14 +444,198 @@ export function registerRoutes(
     }
   });
 
-  // Razorpay Webhook
+  // ─── Razorpay Unified Payment Fulfillment Helper (Strict Idempotency) ───
+  async function fulfillPayment({
+    orderId,
+    paymentId,
+    userId,
+    type,
+    plan,
+    promoCodeId,
+    amount,
+    source,
+  }: {
+    orderId: string;
+    paymentId?: string;
+    userId: string;
+    type: string;
+    plan?: string;
+    promoCodeId?: string;
+    amount?: number;
+    source: 'verify' | 'webhook';
+  }) {
+    // 1. Idempotency Check: if orderId is already recorded in payments, skip
+    const existing = await db.select().from(payments).where(eq(payments.orderId, orderId)).limit(1);
+    if (existing.length > 0) {
+      console.log(`[PAYMENT] Order ${orderId} already fulfilled (${existing[0].status}). Skipping duplicate fulfillment from ${source}.`);
+      const user = await storage.getUser(userId);
+      return { alreadyFulfilled: true, user };
+    }
+
+    // 2. Mark promo code used if applicable
+    if (promoCodeId) {
+      try {
+        await storage.markPromoCodeUsed(promoCodeId, userId);
+      } catch (promoErr) {
+        console.warn(`[PAYMENT] Promo mark error for promo ${promoCodeId}:`, promoErr);
+      }
+    }
+
+    // 3. Fulfill credits or subscription plan
+    if (type === 'credit') {
+      await storage.addCredit(userId, 1);
+      console.log(`[PAYMENT] Added 1 credit for user ${userId} via ${source} (Order: ${orderId})`);
+    } else if (type === 'subscription') {
+      let planType = plan || 'pro';
+      const isYearly = plan === 'yearly' || plan === 'elite';
+      if (isYearly) {
+        planType = 'elite';
+      } else if (plan === 'monthly') {
+        planType = 'pro';
+      }
+
+      const startedAt = new Date();
+      const expiresAt = new Date();
+      let creditsToAdd = 0;
+
+      if (planType === 'elite' || planType === 'lab_yearly') {
+        expiresAt.setFullYear(expiresAt.getFullYear() + 1);
+        if (planType === 'lab_yearly') creditsToAdd = 600;
+      } else if (planType === 'lab_half_yearly') {
+        expiresAt.setDate(expiresAt.getDate() + 180);
+        creditsToAdd = 300;
+      } else if (planType === 'lab_monthly') {
+        expiresAt.setDate(expiresAt.getDate() + 30);
+        creditsToAdd = 50;
+      } else { // pro
+        expiresAt.setDate(expiresAt.getDate() + 30);
+      }
+
+      const userToUpdate: any = {
+        plan: planType,
+        subscriptionStartedAt: startedAt,
+        subscriptionExpiresAt: expiresAt,
+        subNearExpiryNotificationSent: 0,
+        subExpiredNotificationSent: 0,
+      };
+      if (paymentId) {
+        userToUpdate.razorpayCustomerId = paymentId;
+      }
+
+      if (creditsToAdd > 0) {
+        const currentUser = await storage.getUser(userId);
+        userToUpdate.credits = (currentUser?.credits || 0) + creditsToAdd;
+      }
+
+      await storage.updateUser(userId, userToUpdate);
+
+      // Make all existing albums permanent upon active subscription
+      await db.update(albums)
+        .set({ expiresAt: null })
+        .where(eq(albums.userId, userId));
+
+      // Send subscription confirmation email asynchronously
+      const activatedUser = await storage.getUser(userId);
+      if (activatedUser?.email) {
+        const { sendSubscriptionConfirmationEmail } = await import("./lib/email");
+        sendSubscriptionConfirmationEmail(
+          activatedUser.email,
+          activatedUser.name || '',
+          planType,
+          expiresAt
+        ).catch(err => console.error("[PAYMENT] Failed to send subscription confirmation email:", err));
+      }
+
+      console.log(`[PAYMENT] User ${userId} upgraded to ${planType} via ${source}. Expiry: ${expiresAt.toISOString()}`);
+    }
+
+    // 4. Record payment in database to enforce idempotency
+    try {
+      await db.insert(payments).values({
+        orderId,
+        paymentId: paymentId || null,
+        userId,
+        type,
+        plan: plan || null,
+        amount: amount || 0,
+        status: 'captured',
+      });
+    } catch (insertErr) {
+      console.warn("[PAYMENT] Note inserting into payments table:", insertErr);
+    }
+
+    const updatedUser = await storage.getUser(userId);
+    return { success: true, user: updatedUser };
+  }
+
+  // ─── Razorpay Client-Side Payment Verification (Instant & Synchronous) ───
+  app.post("/api/billing/verify", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const currentUserId = (req.user as any).id;
+      const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+
+      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+        return res.status(400).json({ error: "Missing required payment verification parameters" });
+      }
+
+      const secret = process.env.RAZORPAY_KEY_SECRET;
+      if (!secret) {
+        console.error("Missing RAZORPAY_KEY_SECRET in environment");
+        return res.status(500).json({ error: "Server payment configuration error" });
+      }
+
+      // 1. Verify HMAC SHA256 Signature
+      const hmac = crypto.createHmac("sha256", secret);
+      hmac.update(`${razorpay_order_id}|${razorpay_payment_id}`);
+      const generatedSignature = hmac.digest("hex");
+
+      if (generatedSignature !== razorpay_signature) {
+        console.error("[VERIFY] Signature mismatch for order", razorpay_order_id);
+        return res.status(400).json({ error: "Invalid payment signature" });
+      }
+
+      // 2. Fetch order details from Razorpay to extract notes (source of truth)
+      let notes: any = {};
+      let orderAmount = 0;
+      try {
+        const order = await razorpay.orders.fetch(razorpay_order_id);
+        notes = order?.notes || {};
+        orderAmount = Number(order?.amount) || 0;
+      } catch (orderErr) {
+        console.error("[VERIFY] Failed to fetch order from Razorpay API:", orderErr);
+      }
+
+      const userId = notes.userId || currentUserId;
+      const type = notes.type || 'credit';
+      const plan = notes.plan;
+      const promoCodeId = notes.promoCodeId;
+
+      const result = await fulfillPayment({
+        orderId: razorpay_order_id,
+        paymentId: razorpay_payment_id,
+        userId,
+        type,
+        plan,
+        promoCodeId,
+        amount: orderAmount,
+        source: 'verify',
+      });
+
+      res.json({ success: true, user: result.user });
+    } catch (err: any) {
+      console.error("[VERIFY] Payment verification failed:", err);
+      res.status(500).json({ error: "Payment verification failed", message: err.message });
+    }
+  });
+
+  // ─── Razorpay Webhook (Background Async Backup & Idempotent) ───
   app.post("/api/billing/webhook", async (req, res) => {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET || "razorpay_secret";
     const signature = req.headers["x-razorpay-signature"];
 
     try {
       const shasum = crypto.createHmac("sha256", secret);
-      // Critical Fix: Use rawBody buffer because JSON.stringify ruins the signature format
       const bodyString = (req as any).rawBody ? ((req as any).rawBody as Buffer).toString('utf8') : JSON.stringify(req.body);
       shasum.update(bodyString);
       const digest = shasum.digest("hex");
@@ -461,18 +645,13 @@ export function registerRoutes(
       }
 
       const event = req.body;
-
-      // Instantly return 200 OK to Razorpay to prevent timeouts and duplicate webhook retries
       res.json({ status: "ok" });
 
-      // Run database updates and subscription provisioning asynchronously in the background
       (async () => {
         if (event.event === "payment.captured" || event.event === "order.paid") {
           const payment = event.payload.payment?.entity;
           const order = event.payload.order?.entity;
           
-          // Notes are originally attached to the Order. Razorpay usually copies them to the Payment, 
-          // but order.notes is the source of truth and more reliable.
           const notes = order?.notes || payment?.notes || {};
           const { userId, type, plan, promoCodeId } = notes;
 
@@ -481,75 +660,21 @@ export function registerRoutes(
             return;
           }
 
-          if (promoCodeId) {
-            await storage.markPromoCodeUsed(promoCodeId, userId);
-          }
+          const orderId = order?.id || payment?.order_id;
+          const paymentId = payment?.id;
+          const amount = Number(payment?.amount || order?.amount) || 0;
 
-          if (type === 'credit') {
-            await storage.addCredit(userId, 1);
-            console.log(`[WEBHOOK] Credits added for user ${userId} via Razorpay (${event.event})`);
-          } else if (type === 'subscription') {
-            let planType = plan; // e.g. 'pro', 'elite', 'lab_monthly', 'lab_half_yearly', 'lab_yearly'
-            const isYearly = plan === 'yearly' || plan === 'elite';
-            if (isYearly) {
-              planType = 'elite';
-            } else if (plan === 'monthly') {
-              planType = 'pro';
-            }
-            
-            const startedAt = new Date();
-            const expiresAt = new Date();
-            let creditsToAdd = 0;
-
-            if (planType === 'elite' || planType === 'lab_yearly') {
-              expiresAt.setFullYear(expiresAt.getFullYear() + 1);
-              if (planType === 'lab_yearly') creditsToAdd = 600;
-            } else if (planType === 'lab_half_yearly') {
-              expiresAt.setDate(expiresAt.getDate() + 180);
-              creditsToAdd = 300;
-            } else if (planType === 'lab_monthly') {
-              expiresAt.setDate(expiresAt.getDate() + 30);
-              creditsToAdd = 50;
-            } else { // pro
-              expiresAt.setDate(expiresAt.getDate() + 30);
-            }
-
-            const userToUpdate: any = {
-              plan: planType,
-              razorpayCustomerId: payment?.customer_id || null,
-              subscriptionStartedAt: startedAt,
-              subscriptionExpiresAt: expiresAt
-            };
-
-            if (creditsToAdd > 0) {
-              const currentUser = await storage.getUser(userId);
-              userToUpdate.credits = (currentUser?.credits || 0) + creditsToAdd;
-            }
-
-            await storage.updateUser(userId, userToUpdate);
-
-            // Make all user's albums permanent upon subscription
-            const { db } = await import("./db");
-            const { albums } = await import("../shared/schema");
-            if (db) {
-              await db.update(albums)
-                .set({ expiresAt: null })
-                .where(eq(albums.userId, userId));
-            }
-
-            // Send subscription confirmation email to the user
-            const activatedUser = await storage.getUser(userId);
-            if (activatedUser?.email) {
-              const { sendSubscriptionConfirmationEmail } = await import("./lib/email");
-              sendSubscriptionConfirmationEmail(
-                activatedUser.email,
-                activatedUser.name || '',
-                planType,
-                expiresAt
-              ).catch(err => console.error("[WEBHOOK] Failed to send subscription confirmation email:", err));
-            }
-
-            console.log(`[WEBHOOK] User ${userId} upgraded to ${plan} via Razorpay (${event.event}). Albums made permanent.`);
+          if (orderId) {
+            await fulfillPayment({
+              orderId,
+              paymentId,
+              userId,
+              type: type || 'credit',
+              plan,
+              promoCodeId,
+              amount,
+              source: 'webhook',
+            });
           }
         }
       })().catch(err => {
@@ -653,7 +778,7 @@ export function registerRoutes(
         }
       }
 
-      const isLabPlan = ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user.plan || '') || isAdmin;
+      const isLabPlan = (isSubscribed && ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user.plan || '')) || isAdmin;
       const isCreatingLabAlbum = req.body.isLabAlbum === 1;
 
       if (isCreatingLabAlbum && !isLabPlan && !isAdmin) {
@@ -680,10 +805,10 @@ export function registerRoutes(
       }
 
       // Check if user has enough credits:
-      // - Free/unsubscribed users: must have credits
+      // - Free/expired users: must have credits
       // - Lab album creation: must have credits (Lab plans are credit-capped)
-      // - Admin/Pro/Elite/Personal creations: unlimited (bypass credit check)
-      const needsCredits = !isAdmin && (user.plan === 'free' || isCreatingLabAlbum);
+      // - Active Pro/Elite subscribers & Admins: unlimited (bypass credit check)
+      const needsCredits = !isAdmin && (!isSubscribed || isCreatingLabAlbum);
       if (needsCredits && (user.credits || 0) <= 0) {
         return res.status(403).json({
           error: "No credits remaining",
@@ -695,7 +820,7 @@ export function registerRoutes(
 
       // 7-Day Trial Logic for Free first album
       const userAlbums = await storage.getAlbumsByUser(userId);
-      const isFirstFreeAlbum = user.plan === 'free' && userAlbums.length === 0;
+      const isFirstFreeAlbum = !isSubscribed && userAlbums.length === 0;
       
       let expiresAt: Date | null = null;
       if (isFirstFreeAlbum) {
@@ -1284,11 +1409,12 @@ export function registerRoutes(
         const user = await storage.getUser(userId);
         if (!user) return res.status(404).json({ error: "User not found" });
 
-        const isLabPlan = ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user.plan);
+        const isUserSubscribed = user.plan !== 'free' && user.subscriptionExpiresAt && new Date(user.subscriptionExpiresAt) > new Date();
+        const isLabPlan = isUserSubscribed && ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user.plan);
         if (!isLabPlan) {
           return res.status(403).json({ 
-            error: "Lab subscription required", 
-            message: "To upgrade to a Lab album or apply custom branding, you need a Lab subscription." 
+            error: "Active Lab subscription required", 
+            message: "To upgrade to a Lab album or apply custom branding, you need an active Lab subscription." 
           });
         }
 
@@ -1997,8 +2123,9 @@ export function registerRoutes(
 
     console.log("[CRON] Expiry notification and cleanup cron trigger initiated.");
     try {
-      const { checkAndSendAlbumExpiryNotifications } = await import("./lib/notifications");
+      const { checkAndSendAlbumExpiryNotifications, checkAndSendSubscriptionExpiryNotifications } = await import("./lib/notifications");
       await checkAndSendAlbumExpiryNotifications();
+      await checkAndSendSubscriptionExpiryNotifications();
       await storage.cleanupExpiredAlbums();
       res.json({ success: true, message: "Notifications and cleanup successfully processed." });
     } catch (err: any) {

@@ -193,6 +193,14 @@ export function setupAuth(app: Express) {
     passport.deserializeUser(async (id: string, done) => {
         try {
             const user = await storage.getUser(id);
+            if (user && user.plan !== 'free' && user.subscriptionExpiresAt && new Date(user.subscriptionExpiresAt) < new Date()) {
+                try {
+                    await storage.updateUser(user.id, { plan: 'free' });
+                    user.plan = 'free';
+                } catch (downgradeErr) {
+                    console.error("Failed to auto-downgrade expired user in deserializeUser:", downgradeErr);
+                }
+            }
             done(null, user);
         } catch (err) {
             done(err);
@@ -395,6 +403,16 @@ export function setupAuth(app: Express) {
         if (!req.isAuthenticated()) return res.status(401).json({ error: "Not authenticated" });
 
         const user = req.user as User;
+
+        // Auto-downgrade check if subscription expired
+        if (user.plan !== 'free' && user.subscriptionExpiresAt && new Date(user.subscriptionExpiresAt) < new Date()) {
+            try {
+                await storage.updateUser(user.id, { plan: 'free' });
+                user.plan = 'free';
+            } catch (e) {
+                console.error("Failed to update expired plan in /api/auth/me:", e);
+            }
+        }
 
         // Active Session Tracking: Throttled update of lastActiveAt
         // Only update if lastActiveAt is null or more than 5 minutes old to avoid DB spam

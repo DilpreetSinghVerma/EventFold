@@ -375,7 +375,9 @@ export default function Settings() {
                                         </Button>
                                     </div>
                                 </>
-                            ) : (
+                            ) : (() => {
+                                const isSubscribed = Boolean(user?.plan !== 'free' && user?.subscriptionExpiresAt && new Date(user.subscriptionExpiresAt) > new Date());
+                                return (
                                 <div className="space-y-8">
                                     <div className="grid grid-cols-2 gap-6">
                                         <Card className="glass border-white/5 p-8 flex flex-col items-center text-center gap-4">
@@ -385,13 +387,22 @@ export default function Settings() {
                                             <div>
                                                 <p className="text-xs font-bold text-white/40 uppercase tracking-widest mb-1">Current Plan</p>
                                                 <h3 className="text-2xl font-bold capitalize">
-                                                    {user?.plan === 'pro' ? 'Studio Monthly' : 
-                                                     user?.plan === 'elite' ? 'Elite Yearly' : 
-                                                     user?.plan?.startsWith('lab_') ? `${user.plan.replace('_', ' ')}` : 
-                                                     'Basic Plan'}
+                                                    {isSubscribed ? (
+                                                        user?.plan === 'pro' ? 'Studio Monthly' : 
+                                                        user?.plan === 'elite' ? 'Elite Yearly' : 
+                                                        user?.plan?.startsWith('lab_') ? `${user.plan.replace('_', ' ')}` : 
+                                                        user?.plan
+                                                    ) : (
+                                                        user?.plan !== 'free' ? 'Plan Expired (Basic)' : 'Basic Plan'
+                                                    )}
                                                 </h3>
+                                                {isSubscribed && user?.subscriptionExpiresAt && (
+                                                    <p className="text-[11px] text-white/50 mt-1">
+                                                        Active until {new Date(user.subscriptionExpiresAt).toLocaleDateString()}
+                                                    </p>
+                                                )}
                                             </div>
-                                            {user?.plan === 'free' && (
+                                            {!isSubscribed && (
                                                 <div className="flex flex-col gap-2 w-full mt-2">
                                                     <Button onClick={() => startRazorpayCheckout('monthly')} className="w-full rounded-xl bg-primary shadow-lg shadow-primary/20">
                                                         Monthly (₹199/mo)
@@ -412,10 +423,12 @@ export default function Settings() {
                                             <div>
                                                 <p className="text-xs font-bold text-white/40 uppercase tracking-widest mb-1">Available Credits</p>
                                                 <h3 className="text-2xl font-bold">
-                                                    {['pro', 'elite', 'lab_unlimited'].includes(user?.plan || '') || user?.role === 'admin' ? 'Unlimited' : `${user?.credits || 0} Credits`}
+                                                    {isSubscribed && (['pro', 'elite', 'lab_unlimited'].includes(user?.plan || '') || user?.role === 'admin') 
+                                                        ? 'Unlimited' 
+                                                        : `${user?.credits || 0} Credits`}
                                                 </h3>
                                             </div>
-                                            {(user?.plan === 'free' || (user?.plan?.startsWith('lab_') && user?.plan !== 'lab_unlimited')) && (
+                                            {(!isSubscribed || (user?.plan?.startsWith('lab_') && user?.plan !== 'lab_unlimited')) && (
                                                 <Button onClick={() => buyAlbumCredit()} variant="outline" className="w-full rounded-xl border-white/10 hover:bg-white/5 mt-2">
                                                     Add 1 Credit (₹99) <span className="ml-2 text-[10px] line-through opacity-50">₹199</span>
                                                 </Button>
@@ -443,19 +456,21 @@ export default function Settings() {
                                         </CardContent>
                                     </Card>
 
-                                    {user?.plan !== 'pro' && (
+                                    {(!isSubscribed || user?.plan === 'pro') && (
                                         <div className="p-8 rounded-[2.5rem] bg-gradient-to-r from-primary/20 to-indigo-600/10 border border-primary/20 flex flex-col md:flex-row items-center justify-between gap-8">
                                             <div className="space-y-2">
                                                 <div className="flex items-center gap-2">
                                                     <Crown className="w-5 h-5 text-primary" />
-                                                    <h3 className="text-xl font-bold">Try the Elite Experience</h3>
+                                                    <h3 className="text-xl font-bold">{!isSubscribed ? "Try the Elite Experience" : "Upgrade to Elite Yearly"}</h3>
                                                 </div>
-                                                <p className="text-sm text-white/60">Unlock unlimited albums, custom branding, and 50GB vault storage.</p>
+                                                <p className="text-sm text-white/60">Unlock unlimited albums, custom branding, and lifetime vault storage.</p>
                                             </div>
                                             <div className="flex flex-col sm:flex-row gap-3 shrink-0">
-                                                <Button onClick={() => startRazorpayCheckout('monthly')} className="h-14 px-8 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold shadow-xl shadow-primary/30">
-                                                    Monthly (₹199) <span className="ml-2 text-[10px] line-through opacity-70">₹499</span>
-                                                </Button>
+                                                {!isSubscribed && (
+                                                    <Button onClick={() => startRazorpayCheckout('monthly')} className="h-14 px-8 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold shadow-xl shadow-primary/30">
+                                                        Monthly (₹199) <span className="ml-2 text-[10px] line-through opacity-70">₹499</span>
+                                                    </Button>
+                                                )}
                                                 <Button onClick={() => startRazorpayCheckout('yearly')} className="h-14 px-8 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold shadow-xl shadow-amber-500/30 relative">
                                                     Yearly (₹899) <span className="ml-2 text-[10px] line-through opacity-70">₹2,388</span>
                                                     <span className="absolute -top-2 -right-2 px-2 py-0.5 bg-green-400 text-black text-[8px] font-black rounded-full">SAVE 62%</span>
@@ -464,7 +479,9 @@ export default function Settings() {
                                         </div>
                                     )}
                                 </div>
-                            )}
+                                );
+                            })()
+                            }
                         </div>
                     </div>
                 </form>

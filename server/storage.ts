@@ -576,6 +576,8 @@ export class MemStorage implements IStorage {
       role: insertUser.role || (insertUser.email === 'dilpreetsinghverma@gmail.com' ? 'admin' : 'user'),
       subscriptionStartedAt: insertUser.subscriptionStartedAt || null,
       subscriptionExpiresAt: insertUser.subscriptionExpiresAt || null,
+      subNearExpiryNotificationSent: insertUser.subNearExpiryNotificationSent ?? 0,
+      subExpiredNotificationSent: insertUser.subExpiredNotificationSent ?? 0,
       referralCode: insertUser.referralCode || null,
       referredById: insertUser.referredById ?? null,
       lastActiveAt: null,

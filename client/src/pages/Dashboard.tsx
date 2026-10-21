@@ -391,7 +391,8 @@ export default function Dashboard() {
     setPromoError("");
   };
   const isAdmin = user?.role === 'admin' || ["admin@eventfold.com", "dilpreetsinghverma@gmail.com"].includes(user?.email || "");
-  const isLabPlan = ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user?.plan || '') || isAdmin;
+  const isSubscribed = Boolean(user && user.plan !== 'free' && user.subscriptionExpiresAt && new Date(user.subscriptionExpiresAt) > new Date());
+  const isLabPlan = (isSubscribed && ['lab_monthly', 'lab_half_yearly', 'lab_yearly', 'lab_unlimited'].includes(user?.plan || '')) || isAdmin;
 
   const [referralOpen, setReferralOpen] = useState(false);
   const [referralStats, setReferralStats] = useState<any>(null);
@@ -1301,7 +1302,7 @@ export default function Dashboard() {
                       <span className="ml-2 px-2 py-0.5 bg-cyan-500 text-white text-[8px] font-black rounded-md tracking-tighter uppercase">Founder Access</span>
                     </div>
                   )
-                ) : (user?.plan === 'pro' || user?.plan === 'elite') ? (
+                ) : (isSubscribed && (user?.plan === 'pro' || user?.plan === 'elite')) ? (
                   <div className="flex items-center gap-3 px-6 py-3 bg-primary/10 border border-primary/20 rounded-2xl text-sm font-bold text-primary shadow-2xl shadow-primary/10 transition-all hover:scale-[1.01]">
                     <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center mr-1">
                       <Crown className="w-5 h-5 text-primary" />
@@ -1325,6 +1326,11 @@ export default function Dashboard() {
                       <LayoutGrid className={`w-4 h-4 ${user?.credits === 0 ? 'animate-pulse' : ''}`} />
                       {user?.credits || 0} ALBUM CREDITS {user?.credits === 0 ? 'REMAINING' : 'AVAILABLE'}
                     </div>
+                    {user?.subscriptionExpiresAt && !isSubscribed && (
+                      <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-full uppercase tracking-wider">
+                        Subscription Expired
+                      </span>
+                    )}
                     {/* Unified "Have a code?" widget */}
                     <div className="flex items-center gap-2 border-l border-white/10 pl-4 ml-2">
                       {promoValidated && promoType === 'discount' && promoDiscount ? (
