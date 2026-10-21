@@ -400,7 +400,6 @@ export default function Dashboard() {
   const [refLinkCopied, setRefLinkCopied] = useState(false);
   const [congratsOpen, setCongratsOpen] = useState(false);
   const [showFreeTrialPopup, setShowFreeTrialPopup] = useState(false);
-  const [exitIntentOpen, setExitIntentOpen] = useState(false);
   const [badgeToast, setBadgeToast] = useState<{ emoji: string; label: string; msg: string } | null>(null);
 
   const fetchReferralStats = async () => {
@@ -458,22 +457,6 @@ export default function Dashboard() {
       setTimeout(() => setShowFreeTrialPopup(true), 800);
     }
   }, [user, loading, albums]);
-
-  // Exit intent detector — fires once per session for 0-credit, free-plan, non-admin users
-  useEffect(() => {
-    if (!user || isAdmin || (user.credits ?? 0) > 0) return;
-    if (sessionStorage.getItem('exitIntentShown') === 'true') return;
-
-    const handleMouseLeave = (e: MouseEvent) => {
-      if (e.clientY < 10) {
-        sessionStorage.setItem('exitIntentShown', 'true');
-        setExitIntentOpen(true);
-        document.removeEventListener('mouseleave', handleMouseLeave);
-      }
-    };
-    document.addEventListener('mouseleave', handleMouseLeave);
-    return () => document.removeEventListener('mouseleave', handleMouseLeave);
-  }, [user, isAdmin]);
 
   // Auto-dismiss badge toast after 3s
   useEffect(() => {
@@ -1831,61 +1814,7 @@ export default function Dashboard() {
         )}
       </AnimatePresence>
 
-      {/* ───── Exit Intent Popup ───── */}
-      <AnimatePresence>
-        {exitIntentOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[110] flex items-center justify-center p-4"
-            style={{ backdropFilter: 'blur(12px)', background: 'rgba(0,0,0,0.75)' }}
-          >
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0, y: 40 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="relative w-full max-w-sm rounded-[2.5rem] overflow-hidden p-8 text-center"
-              style={{ background: 'linear-gradient(160deg, #1f0914 0%, #0a0408 60%, #15050f 100%)', boxShadow: '0 40px 120px -20px rgba(0,0,0,0.9)', border: '1px solid rgba(244,63,94,0.2)' }}
-            >
-              <div className="absolute top-[-30%] left-[-20%] w-[80%] h-[80%] rounded-full blur-[80px]" style={{ background: 'radial-gradient(circle, rgba(244,63,94,0.2) 0%, transparent 70%)' }} />
-              <div className="absolute bottom-[-20%] right-[-20%] w-[70%] h-[70%] rounded-full blur-[80px]" style={{ background: 'radial-gradient(circle, rgba(251,146,60,0.15) 0%, transparent 70%)' }} />
 
-              <div className="relative z-10 flex flex-col items-center">
-                <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6 shadow-xl" style={{ background: 'linear-gradient(135deg, #f43f5e 0%, #fb923c 100%)', boxShadow: '0 0 30px rgba(244,63,94,0.4)' }}>
-                  <AlertTriangle className="w-8 h-8 text-white" />
-                </div>
-                
-                <h3 className="text-2xl font-black text-white mb-2 tracking-tight">Wait! Don't leave yet 👋</h3>
-                <p className="text-white/60 text-sm mb-6">Before you go, here is an exclusive <span className="text-rose-400 font-bold">20% OFF</span> on your first credit purchase. Try the studio today!</p>
-                
-                <div className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 mb-6 relative overflow-hidden">
-                  <div className="text-[10px] uppercase font-black tracking-[0.2em] text-white/40 mb-1">Promo Code Applied</div>
-                  <div className="text-2xl font-black text-transparent bg-clip-text" style={{ backgroundImage: 'linear-gradient(90deg, #f43f5e, #fb923c)' }}>STAY20</div>
-                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-full animate-[shimmer_2s_infinite]" />
-                </div>
-
-                <Button 
-                  onClick={() => {
-                    setExitIntentOpen(false);
-                    buyAlbumCredit('STAY20');
-                  }}
-                  className="w-full h-12 rounded-xl text-white font-bold tracking-wide mb-3"
-                  style={{ background: 'linear-gradient(90deg, #f43f5e, #e11d48)' }}
-                >
-                  Claim 20% OFF & Buy Credit
-                </Button>
-                <button 
-                  onClick={() => setExitIntentOpen(false)}
-                  className="text-white/30 text-xs font-semibold hover:text-white/60 transition-colors"
-                >
-                  No thanks, I'll pass
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* ───── Badge Unlocked Toast ───── */}
       <AnimatePresence>
