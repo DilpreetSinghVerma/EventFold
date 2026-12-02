@@ -5,6 +5,7 @@ import { ArrowLeft, Heart, Sparkles, BookOpen, Share2, Smartphone, ShieldCheck, 
 import { Footer } from '@/components/Footer';
 import { useAuth } from "@/lib/auth";
 import { useEffect } from 'react';
+import founderPhoto from '@assets/founder-dilpreet.webp';
 
 export default function About() {
   const { user } = useAuth();
@@ -79,13 +80,37 @@ export default function About() {
 
           {/* Story Content */}
           <motion.div variants={itemVariants} className="prose prose-invert max-w-none space-y-12">
-            <div className="space-y-6 text-xl md:text-2xl font-light leading-relaxed text-white/80">
-              <p>
-                <span className="text-white font-bold italic">Dilpreet Singh</span> always believed that memories are not just meant to be stored — they are meant to be <span className="text-primary italic">relived</span>.
-              </p>
-              <p>
-                Growing up, he saw how special moments like weddings, birthdays, and celebrations were captured beautifully… but over time, those memories lost their charm.
-              </p>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-center">
+              <div className="md:col-span-5 flex justify-center not-prose">
+                <div className="relative w-full max-w-[270px] md:max-w-[310px] group">
+                  {/* Ambient studio rim glow behind cutout */}
+                  <div className="absolute inset-x-4 top-8 bottom-6 rounded-full bg-gradient-to-tr from-[#FF9933]/30 via-primary/25 to-indigo-500/20 blur-3xl opacity-80 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+                  <img
+                    src={founderPhoto}
+                    alt="Dilpreet Singh — Founder of EventFold Studio"
+                    style={{
+                      maskImage: 'linear-gradient(to bottom, black 76%, transparent 100%)',
+                      WebkitMaskImage: 'linear-gradient(to bottom, black 76%, transparent 100%)',
+                    }}
+                    className="relative z-10 w-full h-auto object-contain drop-shadow-[0_20px_35px_rgba(0,0,0,0.85)] transition-transform duration-700 group-hover:scale-[1.02]"
+                  />
+                  <div className="relative z-20 -mt-8 mx-auto w-fit px-5 py-2.5 rounded-2xl bg-[#0a0a0d]/85 backdrop-blur-md border border-white/10 shadow-xl text-center">
+                    <p className="text-sm font-bold text-white leading-tight m-0">Dilpreet Singh</p>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#FF9933] mt-0.5 m-0">
+                      Founder · EventFold Studio
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="md:col-span-7 space-y-6 text-xl md:text-2xl font-light leading-relaxed text-white/80">
+                <p>
+                  <span className="text-white font-bold italic">Dilpreet Singh</span> always believed that memories are not just meant to be stored — they are meant to be <span className="text-primary italic">relived</span>.
+                </p>
+                <p>
+                  Growing up, he saw how special moments like weddings, birthdays, and celebrations were captured beautifully… but over time, those memories lost their charm.
+                </p>
+              </div>
             </div>
 
             <div className="grid md:grid-cols-3 gap-8 py-12">
