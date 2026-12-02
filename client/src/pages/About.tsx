@@ -83,14 +83,8 @@ export default function About() {
             <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-center">
               <div className="md:col-span-5 flex justify-center not-prose">
                 <div className="relative w-full max-w-[270px] md:max-w-[310px] group">
-                  {/* Ambient #FB9841 studio rim glow behind cutout */}
-                  <div
-                    className="absolute -inset-4 rounded-full blur-3xl opacity-85 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
-                    style={{
-                      background:
-                        'radial-gradient(circle at 50% 42%, rgba(251, 152, 65, 0.48) 0%, rgba(251, 152, 65, 0.2) 45%, transparent 75%)',
-                    }}
-                  />
+                  {/* Ambient studio rim glow behind cutout */}
+                  <div className="absolute inset-x-4 top-8 bottom-6 rounded-full bg-gradient-to-tr from-[#FF9933]/30 via-primary/25 to-indigo-500/20 blur-3xl opacity-80 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
                   <img
                     src={founderPhoto}
                     alt="Dilpreet Singh — Founder of EventFold Studio"
@@ -100,9 +94,9 @@ export default function About() {
                     }}
                     className="relative z-10 w-full h-auto object-contain drop-shadow-[0_20px_35px_rgba(0,0,0,0.85)] transition-transform duration-700 group-hover:scale-[1.02]"
                   />
-                  <div className="relative z-20 -mt-8 mx-auto w-fit px-5 py-2.5 rounded-2xl bg-[#0a0a0d]/85 backdrop-blur-md border border-[#FB9841]/25 shadow-xl text-center">
+                  <div className="relative z-20 -mt-8 mx-auto w-fit px-5 py-2.5 rounded-2xl bg-[#0a0a0d]/85 backdrop-blur-md border border-white/10 shadow-xl text-center">
                     <p className="text-sm font-bold text-white leading-tight m-0">Dilpreet Singh</p>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#FB9841] mt-0.5 m-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#FF9933] mt-0.5 m-0">
                       Founder · EventFold Studio
                     </p>
                   </div>
