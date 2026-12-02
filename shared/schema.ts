@@ -88,7 +88,7 @@ export const settings = pgTable("settings", {
   studioYoutube: text("studio_youtube"),
   studioWebsite: text("studio_website"),
   studioCoverUrl: text("studio_cover_url"),
-  creatorType: varchar("creator_type", { length: 20 }), // 'photographer', 'studio', 'lab'
+  creatorType: varchar("creator_type", { length: 20 }), // 'studio' (Photographers & Studios), 'lab' (Photo Labs)
   isDirectoryListed: integer("is_directory_listed").notNull().default(1), // 1: Listed in /explore, 0: Private
 });
 

@@ -23,7 +23,6 @@ import {
   Sparkles,
   ImagePlus,
   Camera,
-  Building2,
   Layers,
   Search,
 } from 'lucide-react';
@@ -63,7 +62,7 @@ export function PublicProfileEditorDialog({
     businessLogo: '',
     studioCoverUrl: '',
     studioSlug: '',
-    creatorType: 'studio' as 'photographer' | 'studio' | 'lab',
+    creatorType: 'studio' as 'studio' | 'lab',
     isDirectoryListed: true,
     studioTagline: '',
     studioBio: '',
@@ -82,10 +81,7 @@ export function PublicProfileEditorDialog({
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
-        const ct =
-          data.creatorType === 'photographer' || data.creatorType === 'lab' || data.creatorType === 'studio'
-            ? data.creatorType
-            : 'studio';
+        const ct: 'studio' | 'lab' = data.creatorType === 'lab' ? 'lab' : 'studio';
         setForm({
           businessName: data.businessName || '',
           businessLogo: data.businessLogo || '',
@@ -300,10 +296,9 @@ export function PublicProfileEditorDialog({
               <Label className="text-[11px] font-bold uppercase tracking-widest text-white/40">
                 Profile Category (For Public Search)
               </Label>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 {[
-                  { key: 'studio' as const, label: 'Studio', icon: Building2 },
-                  { key: 'photographer' as const, label: 'Photographer', icon: Camera },
+                  { key: 'studio' as const, label: 'Photographer / Studio', icon: Camera },
                   { key: 'lab' as const, label: 'Photo Lab', icon: Layers },
                 ].map((opt) => {
                   const Icon = opt.icon;

@@ -21,7 +21,6 @@ import {
   Pencil,
   Eye,
   Camera,
-  Building2,
   Layers,
   Search,
   BadgeCheck,
@@ -254,13 +253,11 @@ export default function StudioPortfolio() {
                       {studio.businessName}
                     </h1>
                     {(() => {
-                      const ct = studio.creatorType || 'studio';
+                      const ct = studio.creatorType === 'lab' ? 'lab' : 'studio';
                       const badge =
                         ct === 'lab'
                           ? { label: 'Photo Lab', icon: Layers, cls: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' }
-                          : ct === 'photographer'
-                            ? { label: 'Photographer', icon: Camera, cls: 'bg-[#FF9933]/15 border-[#FF9933]/30 text-[#FF9933]' }
-                            : { label: 'Studio', icon: Building2, cls: 'bg-primary/15 border-primary/30 text-purple-300' };
+                          : { label: 'Photographer / Studio', icon: Camera, cls: 'bg-primary/15 border-primary/30 text-purple-300' };
                       const Icon = badge.icon;
                       return (
                         <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${badge.cls}`}>

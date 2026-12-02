@@ -9,7 +9,6 @@ import {
   Search,
   MapPin,
   Camera,
-  Building2,
   Layers,
   Sparkles,
   ArrowLeft,
@@ -26,7 +25,7 @@ import {
   Globe,
 } from 'lucide-react';
 
-type CreatorType = 'photographer' | 'studio' | 'lab';
+type CreatorType = 'studio' | 'lab';
 type FilterType = 'all' | CreatorType;
 type SortOption = 'featured' | 'views' | 'albums' | 'newest';
 
@@ -56,7 +55,6 @@ interface DirectoryResponse {
   total: number;
   counts: {
     all: number;
-    photographer: number;
     studio: number;
     lab: number;
   };
@@ -70,22 +68,15 @@ const CREATOR_META: Record<
     pluralLabel: string;
     badgeClass: string;
     bannerGradient: string;
-    icon: typeof Building2;
+    icon: typeof Camera;
   }
 > = {
-  photographer: {
-    label: 'Photographer',
-    pluralLabel: 'Photographers',
-    badgeClass: 'bg-[#FF9933]/15 text-[#FF9933] border-[#FF9933]/30',
-    bannerGradient: 'from-[#FF9933]/25 via-[#141118] to-primary/20',
-    icon: Camera,
-  },
   studio: {
-    label: 'Studio',
-    pluralLabel: 'Studios',
+    label: 'Photographer / Studio',
+    pluralLabel: 'Photographers & Studios',
     badgeClass: 'bg-primary/20 text-purple-300 border-primary/35',
-    bannerGradient: 'from-primary/30 via-[#101018] to-indigo-500/20',
-    icon: Building2,
+    bannerGradient: 'from-[#FF9933]/20 via-[#101018] to-primary/25',
+    icon: Camera,
   },
   lab: {
     label: 'Photo Lab',
@@ -112,9 +103,11 @@ export default function ExploreDirectory() {
   const initialParams = new URLSearchParams(window.location.search);
   const initialTypeParam = initialParams.get('type')?.toLowerCase();
   const initialType: FilterType =
-    initialTypeParam === 'photographer' || initialTypeParam === 'studio' || initialTypeParam === 'lab'
-      ? initialTypeParam
-      : 'all';
+    initialTypeParam === 'lab'
+      ? 'lab'
+      : initialTypeParam === 'studio' || initialTypeParam === 'photographer'
+        ? 'studio'
+        : 'all';
   const initialSortParam = initialParams.get('sort')?.toLowerCase();
   const initialSort: SortOption =
     initialSortParam === 'views' || initialSortParam === 'albums' || initialSortParam === 'newest'
@@ -132,7 +125,7 @@ export default function ExploreDirectory() {
   const [data, setData] = useState<DirectoryResponse>({
     items: [],
     total: 0,
-    counts: { all: 0, photographer: 0, studio: 0, lab: 0 },
+    counts: { all: 0, studio: 0, lab: 0 },
     cities: [],
   });
 
@@ -330,9 +323,8 @@ export default function ExploreDirectory() {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-2">
               {[
-                { key: 'all' as const, label: 'All Creators', count: data.counts.all, icon: LayoutGrid },
-                { key: 'photographer' as const, label: 'Photographers', count: data.counts.photographer, icon: Camera },
-                { key: 'studio' as const, label: 'Studios', count: data.counts.studio, icon: Building2 },
+                { key: 'all' as const, label: 'All', count: data.counts.all, icon: LayoutGrid },
+                { key: 'studio' as const, label: 'Photographers & Studios', count: data.counts.studio, icon: Camera },
                 { key: 'lab' as const, label: 'Photo Labs', count: data.counts.lab, icon: Layers },
               ].map((tab) => {
                 const TabIcon = tab.icon;
@@ -429,7 +421,7 @@ export default function ExploreDirectory() {
             <h2 className="text-xl font-bold text-white mb-2">No Matching Profiles Found</h2>
             <p className="text-sm text-white/45 mb-6">
               {hasActiveFilters
-                ? 'Try clearing your city or keyword filters, or switch between Photographers, Studios, and Photo Labs.'
+                ? 'Try clearing your city or keyword filters, or switch between Photographers & Studios and Photo Labs.'
                 : 'Creators who customize their studio name, location, or showcase albums will appear right here.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">

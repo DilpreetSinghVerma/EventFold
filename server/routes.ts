@@ -98,15 +98,18 @@ function slugifyStudioName(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-type CreatorType = "photographer" | "studio" | "lab";
+type CreatorType = "studio" | "lab";
 
 function resolveCreatorType(
   explicitType?: string | null,
   plan?: string | null,
   hasLabAlbums?: boolean
 ): CreatorType {
-  if (explicitType === "photographer" || explicitType === "studio" || explicitType === "lab") {
-    return explicitType;
+  if (explicitType === "lab") {
+    return "lab";
+  }
+  if (explicitType === "studio" || explicitType === "photographer") {
+    return "studio";
   }
   if ((plan && plan.startsWith("lab_")) || hasLabAlbums) {
     return "lab";
@@ -371,8 +374,10 @@ export function registerRoutes(
 
       if (updates.creatorType !== undefined) {
         const ct = String(updates.creatorType || "").toLowerCase().trim();
-        if (ct === "photographer" || ct === "studio" || ct === "lab") {
-          updates.creatorType = ct;
+        if (ct === "lab") {
+          updates.creatorType = "lab";
+        } else if (ct === "studio" || ct === "photographer") {
+          updates.creatorType = "studio";
         } else {
           delete updates.creatorType;
         }
@@ -1479,7 +1484,11 @@ export function registerRoutes(
       const q = String(req.query.q || "").trim().toLowerCase();
       const rawType = String(req.query.type || "all").trim().toLowerCase();
       const typeFilter: "all" | CreatorType =
-        rawType === "photographer" || rawType === "studio" || rawType === "lab" ? rawType : "all";
+        rawType === "lab"
+          ? "lab"
+          : rawType === "studio" || rawType === "photographer"
+            ? "studio"
+            : "all";
       const cityFilter = String(req.query.city || "").trim().toLowerCase();
       const rawSort = String(req.query.sort || "featured").trim().toLowerCase();
       const sort =
@@ -1658,11 +1667,7 @@ export function registerRoutes(
         const creatorType = resolveCreatorType(s?.creatorType, u.plan, labUserIds.has(u.id));
         const fallbackName =
           u.name?.trim() ||
-          (creatorType === "lab"
-            ? "Photo Printing Lab"
-            : creatorType === "photographer"
-              ? "Wedding Photographer"
-              : "Photography Studio");
+          (creatorType === "lab" ? "Photo Printing Lab" : "Photography Studio");
         const businessName = rawBusinessName || fallbackName;
         const candidateSlug = slugifyStudioName(businessName);
 
@@ -1699,9 +1704,7 @@ export function registerRoutes(
         const typeKeywords =
           creatorType === "lab"
             ? "lab photo lab printing album lab b2b"
-            : creatorType === "photographer"
-              ? "photographer wedding photographer candid photography"
-              : "studio photography studio wedding studio";
+            : "studio photographer photography studio wedding photographer candid photography";
 
         const searchHaystack = [
           businessName,
@@ -1805,7 +1808,6 @@ export function registerRoutes(
 
       const counts = {
         all: matchingQueryAndCity.length,
-        photographer: matchingQueryAndCity.filter((i) => i.creatorType === "photographer").length,
         studio: matchingQueryAndCity.filter((i) => i.creatorType === "studio").length,
         lab: matchingQueryAndCity.filter((i) => i.creatorType === "lab").length,
       };

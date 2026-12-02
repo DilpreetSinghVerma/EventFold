@@ -2,7 +2,7 @@ import { Link, useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { motion } from 'framer-motion';
-import { Sparkles, ImagePlus, Eye, Smartphone, Zap, ArrowRight, LayoutGrid, CheckCircle2, ShoppingCart, ShieldCheck, Upload, Share2, BookOpen, Crown, CreditCard, Rocket, Play, Linkedin, Youtube, Palette, MessageCircle, Star, Quote, Camera, Search, Building2, Layers } from "lucide-react";
+import { Sparkles, ImagePlus, Eye, Smartphone, Zap, ArrowRight, LayoutGrid, CheckCircle2, ShoppingCart, ShieldCheck, Upload, Share2, BookOpen, Crown, CreditCard, Rocket, Play, Linkedin, Youtube, Palette, MessageCircle, Star, Quote, Camera, Search, Layers } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n, LanguageToggle } from "@/lib/i18n";
 import weddingCover from '@assets/generated_images/wedding_album_cover_art.png';
@@ -273,18 +273,13 @@ export default function Home() {
                     Browse verified wedding photographers, studios, and 3D album printing labs by name or city — preview their live albums and message directly on WhatsApp.
                   </p>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <Link href="/explore?type=photographer">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FF9933]/15 hover:bg-[#FF9933]/25 border border-[#FF9933]/30 text-xs font-bold text-[#FF9933] cursor-pointer transition-colors">
-                        <Camera className="w-3.5 h-3.5" /> Photographers
-                      </span>
-                    </Link>
                     <Link href="/explore?type=studio">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/30 text-xs font-bold text-purple-300 cursor-pointer transition-colors">
-                        <Building2 className="w-3.5 h-3.5" /> Studios
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/30 text-xs font-bold text-purple-300 cursor-pointer transition-colors">
+                        <Camera className="w-3.5 h-3.5" /> Photographers &amp; Studios
                       </span>
                     </Link>
                     <Link href="/explore?type=lab">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-bold text-emerald-300 cursor-pointer transition-colors">
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-bold text-emerald-300 cursor-pointer transition-colors">
                         <Layers className="w-3.5 h-3.5" /> Photo Labs
                       </span>
                     </Link>
