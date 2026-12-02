@@ -90,6 +90,23 @@ function pickDefined(source: any, allowedKeys: readonly string[]) {
   return result;
 }
 
+function summarizeFilesByAlbum(fileRows: Array<{ albumId: string; filePath: string; fileType: string }>) {
+  const statsByAlbum = new Map<string, { coverUrl: string | null; fileCount: number }>();
+  for (const f of fileRows) {
+    let entry = statsByAlbum.get(f.albumId);
+    if (!entry) {
+      entry = { coverUrl: null, fileCount: 0 };
+      statsByAlbum.set(f.albumId, entry);
+    }
+    if (f.fileType === "cover_front" && !entry.coverUrl) {
+      entry.coverUrl = f.filePath;
+    } else if (f.fileType === "sheet") {
+      entry.fileCount++;
+    }
+  }
+  return statsByAlbum;
+}
+
 export function registerRoutes(
   httpServer: Server,
   app: Express
@@ -1208,6 +1225,70 @@ export function registerRoutes(
     }
   });
 
+  // Public: Studio Portfolio Showcase
+  app.get("/api/studios/:userId/portfolio", async (req, res) => {
+    try {
+      const studioUser = await storage.getUser(req.params.userId);
+      if (!studioUser) return res.status(404).json({ error: "Studio not found" });
+
+      const studioSettings = sanitizeBranding(await storage.getSettings(studioUser.id));
+      const userAlbums = await storage.getAlbumsByUser(studioUser.id);
+      const now = new Date();
+
+      const portfolioAlbums = userAlbums
+        .filter((a) => a.showInPortfolio === 1 && a.isLabAlbum !== 1 && (!a.expiresAt || new Date(a.expiresAt) > now))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      let statsByAlbum = new Map<string, { coverUrl: string | null; fileCount: number }>();
+      if (portfolioAlbums.length > 0) {
+        const database = getDb();
+        if (database) {
+          const portfolioIds = portfolioAlbums.map((a) => a.id);
+          const rows = await database
+            .select({
+              albumId: files.albumId,
+              filePath: files.filePath,
+              fileType: files.fileType,
+            })
+            .from(files)
+            .where(inArray(files.albumId, portfolioIds));
+          statsByAlbum = summarizeFilesByAlbum(rows);
+        } else {
+          const fallbackRows: Array<{ albumId: string; filePath: string; fileType: string }> = [];
+          for (const a of portfolioAlbums) {
+            const albumFiles = await storage.getFilesByAlbum(a.id);
+            fallbackRows.push(...albumFiles);
+          }
+          statsByAlbum = summarizeFilesByAlbum(fallbackRows);
+        }
+      }
+
+      const safeAlbums = portfolioAlbums.map((album) => {
+        const { password, ...albumSafe } = album as any;
+        const stats = statsByAlbum.get(album.id);
+        return {
+          ...albumSafe,
+          isProtected: !!album.password,
+          coverUrl: stats?.coverUrl || null,
+          sheetCount: stats?.fileCount || 0,
+        };
+      });
+
+      res.json({
+        studio: {
+          id: studioUser.id,
+          businessName: studioSettings?.businessName || studioUser.name || "Photography Studio",
+          businessLogo: studioSettings?.businessLogo || null,
+          contactWhatsApp: studioSettings?.contactWhatsApp || null,
+        },
+        albums: safeAlbums,
+      });
+    } catch (e) {
+      console.error("Failed to fetch studio portfolio:", e);
+      res.status(500).json({ error: "Failed to fetch studio portfolio" });
+    }
+  });
+
   // Album: Toggle Portfolio Visibility
   app.patch("/api/albums/:id/portfolio-status", async (req, res) => {
     try {
@@ -1246,19 +1327,7 @@ export function registerRoutes(
           })
           .from(files);
 
-        const statsByAlbum = new Map<string, { coverUrl: string | null; fileCount: number }>();
-        for (const f of allFiles) {
-          let entry = statsByAlbum.get(f.albumId);
-          if (!entry) {
-            entry = { coverUrl: null, fileCount: 0 };
-            statsByAlbum.set(f.albumId, entry);
-          }
-          if (f.fileType === "cover_front" && !entry.coverUrl) {
-            entry.coverUrl = f.filePath;
-          } else if (f.fileType === "sheet") {
-            entry.fileCount++;
-          }
-        }
+        const statsByAlbum = summarizeFilesByAlbum(allFiles);
 
         const albumsWithCovers = allAlbums.map((album) => {
           const stats = statsByAlbum.get(album.id);

@@ -2,7 +2,7 @@ import { Link } from 'wouter';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, QrCode, Eye, Trash2, LayoutGrid, Calendar, LogOut, Settings as SettingsIcon, Lock, Loader2, Sparkles, User as UserIcon, Crown, Copy, Download, Share2, Check, ShieldAlert, BarChart3, FolderHeart, ChevronDown, Clock, TrendingUp, Building2, AlertTriangle, Gift, Trophy, Star, Flame, Medal, Gem, Zap, X, Play } from 'lucide-react';
+import { Plus, QrCode, Eye, Trash2, LayoutGrid, Calendar, LogOut, Settings as SettingsIcon, Lock, Loader2, Sparkles, User as UserIcon, Crown, Copy, Download, Share2, Check, ShieldAlert, BarChart3, FolderHeart, ChevronDown, Clock, TrendingUp, Building2, AlertTriangle, Gift, Trophy, Star, Flame, Medal, Gem, Zap, X, Play, Globe, ExternalLink } from 'lucide-react';
 
 import { QRCodeSVG } from 'qrcode.react';
 import { Badge } from '@/components/ui/badge';
@@ -475,6 +475,7 @@ export default function Dashboard() {
   const [savingStudioName, setSavingStudioName] = useState(false);
   const [studioNameSaved, setStudioNameSaved] = useState(false);
   const [studioNameError, setStudioNameError] = useState('');
+  const [portfolioLinkCopied, setPortfolioLinkCopied] = useState(false);
 
   // Parse URL for success/cancel params
   const { search } = typeof window !== 'undefined' ? window.location : { search: '' };
@@ -569,6 +570,27 @@ export default function Dashboard() {
     }
   };
 
+  const togglePortfolio = async (album: any) => {
+    const nextValue = album.showInPortfolio !== 1;
+    try {
+      const res = await fetch(`/api/albums/${album.id}/portfolio-status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ showInPortfolio: nextValue }),
+      });
+      if (!res.ok) throw new Error('Failed to update portfolio visibility');
+      setAlbums(prev => prev.map(a => a.id === album.id ? { ...a, showInPortfolio: nextValue ? 1 : 0 } : a));
+      toast({
+        title: nextValue ? 'Added to Public Portfolio' : 'Removed from Portfolio',
+        description: nextValue
+          ? 'This album is now live on your Studio Portfolio page.'
+          : 'This album is hidden from your Studio Portfolio page.',
+      });
+    } catch {
+      toast({ title: 'Failed to update portfolio visibility', variant: 'destructive' });
+    }
+  };
+
 
   const AlbumCard = ({ album, index }: { album: any, index: number }) => {
     const frontCover = album.files?.find((f: any) => f.fileType === 'cover_front')?.filePath;
@@ -612,6 +634,22 @@ export default function Dashboard() {
                     <Eye className="w-4 h-4 mr-2" /> Open Album
                   </Button>
                 </Link>
+
+                {dashboardMode === 'personal' && (
+                  <Button
+                    type="button"
+                    onClick={() => togglePortfolio(album)}
+                    variant="secondary"
+                    className={`w-full h-9 rounded-xl font-bold text-[10px] lg:text-xs transition-all border ${
+                      album.showInPortfolio === 1
+                        ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border-emerald-500/30'
+                        : 'bg-white/10 hover:bg-white/15 text-white/80 border-white/10'
+                    }`}
+                  >
+                    <Globe className="w-3.5 h-3.5 mr-1.5" />
+                    {album.showInPortfolio === 1 ? 'In Public Portfolio ✓' : 'Add to Portfolio'}
+                  </Button>
+                )}
 
                 {dashboardMode === 'lab' && (
                   <Dialog>
@@ -1152,20 +1190,12 @@ export default function Dashboard() {
               Sign Out
             </Button>
 
-            <Link href={settings && settings.businessName && settings.businessName.trim() !== 'EventFold Studio' ? `/create?mode=${dashboardMode}` : '/settings'}>
+            <Link href={`/create?mode=${dashboardMode}`}>
               <Button
                 id="tour-create"
-                className={`rounded-xl px-4 md:px-6 shrink-0 h-9 text-[10px] uppercase font-bold ${
-                  settings && settings.businessName && settings.businessName.trim() !== 'EventFold Studio'
-                    ? 'bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20'
-                    : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 border border-amber-500/30'
-                }`}
+                className="rounded-xl px-4 md:px-6 shrink-0 h-9 text-[10px] uppercase font-bold bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20"
               >
-                {settings && settings.businessName && settings.businessName.trim() !== 'EventFold Studio' ? (
-                  <><Plus className="w-3.5 h-3.5 mr-2" /> New Album</>
-                ) : (
-                  <><Building2 className="w-3.5 h-3.5 mr-2" /> Set Studio Name First</>
-                )}
+                <Plus className="w-3.5 h-3.5 mr-2" /> New Album
               </Button>
             </Link>
           </div>
@@ -1406,15 +1436,62 @@ export default function Dashboard() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 md:px-8 pt-4">
-        <div className="mb-12">
-          <h1 className="text-3xl md:text-4xl font-bold mb-2">
-            {dashboardMode === 'lab' ? 'Lab Owner Suite' : 'My Collections'}
-          </h1>
-          <p className="text-white/40">
-            {dashboardMode === 'lab' 
-              ? 'Manage B2B digital client albums with custom branding.' 
-              : 'Manage and share your digital storytelling projects.'}
-          </p>
+        <div className="mb-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div>
+            <h1 className="text-3xl md:text-4xl font-bold mb-2">
+              {dashboardMode === 'lab' ? 'Lab Owner Suite' : 'My Collections'}
+            </h1>
+            <p className="text-white/40">
+              {dashboardMode === 'lab' 
+                ? 'Manage B2B digital client albums with custom branding.' 
+                : 'Manage and share your digital storytelling projects.'}
+            </p>
+          </div>
+
+          {dashboardMode === 'personal' && user?.id && (
+            <div className="glass rounded-2xl border border-white/10 p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
+                  <Globe className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                    Instagram Bio Portfolio · {modeFilteredAlbums.filter(a => a.showInPortfolio === 1).length} Live
+                  </p>
+                  <p className="text-xs text-white/50 truncate max-w-[230px] font-mono">
+                    /studio/{user.id}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const url = `${window.location.origin}/studio/${user.id}`;
+                    navigator.clipboard.writeText(url);
+                    setPortfolioLinkCopied(true);
+                    toast({ title: 'Portfolio link copied!', description: 'Paste this link in your Instagram Bio or WhatsApp Business profile.' });
+                    setTimeout(() => setPortfolioLinkCopied(false), 2000);
+                  }}
+                  className="h-9 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold gap-1.5 border border-white/10"
+                >
+                  {portfolioLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {portfolioLinkCopied ? 'Copied' : 'Copy Bio Link'}
+                </Button>
+                <a href={`/studio/${user.id}`} target="_blank" rel="noopener noreferrer">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> View
+                  </Button>
+                </a>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Gallery Controls: Categories & Search */}
@@ -1529,9 +1606,9 @@ export default function Dashboard() {
                 ? 'Your Lab Owner suite has no albums. Create a new album under the Lab tab to begin.' 
                 : 'Your digital shelf is waiting for its first masterpiece. Start your journey now.'}
             </p>
-            <Link href={settings && settings.businessName && settings.businessName.trim() !== 'EventFold Studio' ? `/create?mode=${dashboardMode}` : '/settings'}>
+            <Link href={`/create?mode=${dashboardMode}`}>
               <Button size="lg" className="rounded-2xl px-10">
-                {settings && settings.businessName && settings.businessName.trim() !== 'EventFold Studio' ? 'Create Album' : 'Configure Studio First'}
+                Create Album
               </Button>
             </Link>
           </div>

@@ -8,12 +8,62 @@ import { Label } from '@/components/ui/label';
 import { ChevronLeft, ChevronRight, ImagePlus, X, Loader2, Calendar, Layout, Palette, ArrowRight, Eye, Trash2, Heart, Sparkles, Building2, UploadCloud, Lock, Play, Video, ArrowLeft, CheckCircle2, CloudUpload } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/lib/auth';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flipbook } from '@/components/Flipbook';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import sampleFrontCover from '@assets/demo_album/cover_front.webp';
+import sampleBackCover from '@assets/demo_album/cover_back.webp';
+import sampleSheet1L from '@assets/demo_album/sheet1_l.webp';
+import sampleSheet1R from '@assets/demo_album/sheet1_r.webp';
+import sampleSheet2L from '@assets/demo_album/sheet2_l.webp';
+import sampleSheet2R from '@assets/demo_album/sheet2_r.webp';
+
+const isValidStudioName = (name: string) => {
+  const t = name.trim();
+  const letters = (t.match(/[a-zA-Z]/g) || []).length;
+  return t.length >= 4 && letters >= 2 && t !== 'EventFold Studio';
+};
+
+async function urlToFile(url: string, filename: string, mimeType: string): Promise<File> {
+  const res = await fetch(url);
+  const blob = await res.blob();
+  return new File([blob], filename, { type: mimeType, lastModified: Date.now() });
+}
+
+async function stitchSpreadToFile(leftUrl: string, rightUrl: string, filename: string): Promise<File> {
+  const loadImage = (src: string) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(`Failed to load ${src}`));
+      img.src = src;
+    });
+
+  const [leftImg, rightImg] = await Promise.all([loadImage(leftUrl), loadImage(rightUrl)]);
+  const canvas = document.createElement('canvas');
+  canvas.width = 2400;
+  canvas.height = 800; // 3:1 panoramic spread matching default 12x36
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+
+  ctx.drawImage(leftImg, 0, 0, 1200, 800);
+  ctx.drawImage(rightImg, 1200, 0, 1200, 800);
+
+  return new Promise<File>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return reject(new Error('Failed to generate sample spread'));
+        resolve(new File([blob], filename, { type: 'image/jpeg', lastModified: Date.now() }));
+      },
+      'image/jpeg',
+      0.88
+    );
+  });
+}
 
 export default function CreateAlbum() {
   const { user, startRazorpayCheckout, buyAlbumCredit } = useAuth();
+  const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const { addAlbum } = useAlbumStore();
   const [step, setStep] = useState(1);
@@ -22,6 +72,11 @@ export default function CreateAlbum() {
 
   const { data: albums } = useQuery<any[]>({
     queryKey: ['/api/albums'],
+    enabled: !!user,
+  });
+
+  const { data: studioSettings } = useQuery<any>({
+    queryKey: ['/api/settings'],
     enabled: !!user,
   });
 
@@ -88,6 +143,13 @@ export default function CreateAlbum() {
   const [sizeWarning, setSizeWarning] = useState<string | null>(null);
   const [samplePlaying, setSamplePlaying] = useState(false);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [studioNameInput, setStudioNameInput] = useState('');
+  const [studioNameError, setStudioNameError] = useState('');
+  const [savingStudioName, setSavingStudioName] = useState(false);
+  const [loadingSamples, setLoadingSamples] = useState(false);
+  const [samplesLoaded, setSamplesLoaded] = useState(false);
+
+  const needsStudioName = !isAdmin && studioSettings !== undefined && !isValidStudioName(studioSettings?.businessName || '');
 
   // Expected image spread ratio (width/height) for each size
   const getExpectedSpreadRatio = (sheetSize: string, customW: string, customH: string, customMode: string) => {
@@ -215,7 +277,68 @@ export default function CreateAlbum() {
     }));
   };
 
-  const step1Valid = !!formData.title.trim() && !!formData.date && !!formData.frontCover && !!formData.backCover;
+  const step1Valid =
+    !!formData.title.trim() &&
+    !!formData.date &&
+    !!formData.frontCover &&
+    !!formData.backCover &&
+    (!needsStudioName || isValidStudioName(studioNameInput));
+
+  const handleLoadSampleWedding = async () => {
+    setLoadingSamples(true);
+    try {
+      const [front, back, spread1, spread2] = await Promise.all([
+        urlToFile(sampleFrontCover, 'sample-front-cover.webp', 'image/webp'),
+        urlToFile(sampleBackCover, 'sample-back-cover.webp', 'image/webp'),
+        stitchSpreadToFile(sampleSheet1L, sampleSheet1R, 'sample-spread-1.jpg'),
+        stitchSpreadToFile(sampleSheet2L, sampleSheet2R, 'sample-spread-2.jpg'),
+      ]);
+
+      const nextSheets = [spread1, spread2];
+      setFormData((prev) => ({
+        ...prev,
+        title: prev.title.trim() ? prev.title : 'Royal Sample Wedding',
+        sheetSize: '12x36',
+        frontCover: front,
+        backCover: back,
+        sheets: nextSheets,
+        sheetVideos: nextSheets.map(() => ({ file: null, side: 'left' as const })),
+      }));
+      validateSheetRatios(nextSheets, '12x36', '', '', 'page');
+      setSamplesLoaded(true);
+    } catch (err) {
+      console.error('Failed to load sample wedding sheets:', err);
+      alert('Could not load sample sheets. Please try uploading your own photos.');
+    } finally {
+      setLoadingSamples(false);
+    }
+  };
+
+  const ensureStudioNameSaved = async (): Promise<boolean> => {
+    if (!needsStudioName) return true;
+    const trimmed = studioNameInput.trim();
+    if (!isValidStudioName(trimmed)) {
+      setStudioNameError('Enter your studio name (at least 4 characters with letters).');
+      return false;
+    }
+    setStudioNameError('');
+    setSavingStudioName(true);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessName: trimmed }),
+      });
+      if (!res.ok) throw new Error('Failed to save studio name');
+      await queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
+      return true;
+    } catch {
+      setStudioNameError('Could not save studio name. Please try again.');
+      return false;
+    } finally {
+      setSavingStudioName(false);
+    }
+  };
 
   // Helper check for cloud connectivity
   const checkCloudSync = async () => {
@@ -261,6 +384,14 @@ export default function CreateAlbum() {
     setStatus('Initializing project workspace...');
 
     try {
+      const studioReady = await ensureStudioNameSaved();
+      if (!studioReady) {
+        setLoading(false);
+        setStatus('');
+        setStep(1);
+        return;
+      }
+
       // 1. Create the Album metadata in our database
       let albumResponse;
       try {
@@ -558,10 +689,61 @@ export default function CreateAlbum() {
                 transition={{ duration: 0.4 }}
                 className="space-y-8"
               >
-                <div className="space-y-2">
-                  <h1 className="text-4xl font-bold tracking-tight">Project Identity</h1>
-                  <p className="text-muted-foreground">Define the metadata for your cinematic collection.</p>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-2">
+                    <h1 className="text-4xl font-bold tracking-tight">Project Identity</h1>
+                    <p className="text-muted-foreground">Define the metadata for your cinematic collection.</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleLoadSampleWedding}
+                    disabled={loadingSamples}
+                    className={`rounded-2xl h-11 px-5 text-xs font-bold gap-2 shrink-0 transition-all ${
+                      samplesLoaded
+                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                        : 'bg-primary/10 border-primary/30 text-primary hover:bg-primary/20'
+                    }`}
+                  >
+                    {loadingSamples ? (
+                      <><Loader2 className="w-4 h-4 animate-spin" /> Loading Sample...</>
+                    ) : samplesLoaded ? (
+                      <><CheckCircle2 className="w-4 h-4" /> Sample Wedding Loaded</>
+                    ) : (
+                      <><Sparkles className="w-4 h-4" /> Try With Sample Wedding Sheets</>
+                    )}
+                  </Button>
                 </div>
+
+                {samplesLoaded && (
+                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300 flex items-center justify-between gap-3">
+                    <span>
+                      Sample front/back covers and <strong>2 panoramic 12×36 spreads</strong> are loaded! Customize your title/theme or click <strong>Asset Ingestion</strong> to preview &amp; publish.
+                    </span>
+                  </div>
+                )}
+
+                {needsStudioName && (
+                  <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                    <div className="flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-widest">
+                      <Building2 className="w-4 h-4 shrink-0" />
+                      <span>Your Studio Name (Appears on Album Branding)</span>
+                    </div>
+                    <Input
+                      id="inlineStudioName"
+                      placeholder="e.g. Royale Wedding Studio"
+                      value={studioNameInput}
+                      onChange={(e) => {
+                        setStudioNameInput(e.target.value);
+                        setStudioNameError('');
+                      }}
+                      className="h-12 bg-black/40 border-amber-500/30 rounded-xl px-4 text-white placeholder:text-white/25"
+                    />
+                    {studioNameError && (
+                      <p className="text-xs text-red-400">{studioNameError}</p>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid md:grid-cols-2 gap-8">
                   <div className="space-y-3">
@@ -870,11 +1052,15 @@ export default function CreateAlbum() {
 
                 <div className="pt-6 flex justify-end">
                   <Button
-                    onClick={() => setStep(2)}
-                    disabled={!step1Valid}
+                    onClick={async () => {
+                      const ok = await ensureStudioNameSaved();
+                      if (ok) setStep(2);
+                    }}
+                    disabled={!step1Valid || savingStudioName}
                     size="lg"
                     className="h-14 rounded-2xl px-12 bg-primary hover:bg-primary/90 text-white font-bold transition-all shadow-lg shadow-primary/20"
                   >
+                    {savingStudioName ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : null}
                     Asset Ingestion <ArrowRight className="ml-2 w-5 h-5" />
                   </Button>
                 </div>
