@@ -1,12 +1,12 @@
 import { eq, asc, desc, lte, and, isNotNull, sql, inArray, gt } from "drizzle-orm";
-import { db } from "./db";
+import { db, getDb } from "./db";
 import express, { type Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { insertAlbumSchema, insertFileSchema, users, albums, files, broadcasts, referrals, payments } from "../shared/schema";
+import { insertAlbumSchema, insertFileSchema, users, albums, files, settings, broadcasts, referrals, payments } from "../shared/schema";
 import { ZodError } from "zod";
 import Stripe from "stripe";
 import Razorpay from "razorpay";
@@ -66,6 +66,29 @@ const streamUpload = (buffer: Buffer, options: any = {}) => {
     ...options,
   });
 };
+
+const ADMIN_EMAILS = ["admin@eventfold.com", "dilpreetsinghverma@gmail.com"];
+
+function isAdminUser(user: any): boolean {
+  return Boolean(user && (user.role === "admin" || ADMIN_EMAILS.includes(user.email)));
+}
+
+function sanitizeBranding(branding: any) {
+  if (!branding || typeof branding !== "object") return branding;
+  const { adminPassword: _adminPassword, ...safeBranding } = branding;
+  return safeBranding;
+}
+
+function pickDefined(source: any, allowedKeys: readonly string[]) {
+  const result: Record<string, any> = {};
+  if (!source || typeof source !== "object") return result;
+  for (const key of allowedKeys) {
+    if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== undefined) {
+      result[key] = source[key];
+    }
+  }
+  return result;
+}
 
 export function registerRoutes(
   httpServer: Server,
@@ -217,7 +240,11 @@ export function registerRoutes(
   app.patch("/api/settings", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
-      await storage.updateSettings((req.user as any).id, req.body);
+      const updates = pickDefined(req.body, ["businessName", "businessLogo", "contactWhatsApp", "adminPassword"]);
+      if (Object.keys(updates).length === 0) {
+        return res.json({ success: true });
+      }
+      await storage.updateSettings((req.user as any).id, updates);
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to update settings" });
@@ -645,44 +672,41 @@ export function registerRoutes(
       }
 
       const event = req.body;
+
+      if (event.event === "payment.captured" || event.event === "order.paid") {
+        const payment = event.payload.payment?.entity;
+        const order = event.payload.order?.entity;
+
+        const notes = order?.notes || payment?.notes || {};
+        const { userId, type, plan, promoCodeId } = notes;
+
+        if (!userId) {
+          console.error(`[WEBHOOK] Ignored ${event.event} - missing userId in notes.`);
+          return res.json({ status: "ok" });
+        }
+
+        const orderId = order?.id || payment?.order_id;
+        const paymentId = payment?.id;
+        const amount = Number(payment?.amount || order?.amount) || 0;
+
+        if (orderId) {
+          await fulfillPayment({
+            orderId,
+            paymentId,
+            userId,
+            type: type || 'credit',
+            plan,
+            promoCodeId,
+            amount,
+            source: 'webhook',
+          });
+        }
+      }
+
       res.json({ status: "ok" });
 
-      (async () => {
-        if (event.event === "payment.captured" || event.event === "order.paid") {
-          const payment = event.payload.payment?.entity;
-          const order = event.payload.order?.entity;
-          
-          const notes = order?.notes || payment?.notes || {};
-          const { userId, type, plan, promoCodeId } = notes;
-
-          if (!userId) {
-            console.error(`[WEBHOOK] Ignored ${event.event} - missing userId in notes.`);
-            return;
-          }
-
-          const orderId = order?.id || payment?.order_id;
-          const paymentId = payment?.id;
-          const amount = Number(payment?.amount || order?.amount) || 0;
-
-          if (orderId) {
-            await fulfillPayment({
-              orderId,
-              paymentId,
-              userId,
-              type: type || 'credit',
-              plan,
-              promoCodeId,
-              amount,
-              source: 'webhook',
-            });
-          }
-        }
-      })().catch(err => {
-        console.error("[WEBHOOK] Background execution failed:", err);
-      });
-
     } catch (err: any) {
-      console.error("Webhook Signature Verification Error:", err);
+      console.error("Webhook execution error:", err);
       res.status(500).json({ error: "Webhook failed" });
     }
   });
@@ -1054,9 +1078,9 @@ export function registerRoutes(
         brandingCopy.contactWhatsApp = album.customContactWhatsApp;
       }
       
-      // Strip password from the response for security
+      // Strip password and studio adminPassword from public viewer response
       const { password, ...albumSafe } = album as any;
-      res.json({ ...albumSafe, files, branding: brandingCopy, isProtected: !!album.password, isUnlocked: true, ownerPlan: owner?.plan || 'free' });
+      res.json({ ...albumSafe, files, branding: sanitizeBranding(brandingCopy), isProtected: !!album.password, isUnlocked: true, ownerPlan: owner?.plan || 'free' });
     } catch (e) {
       res.status(500).json({ error: "Failed to fetch album" });
     }
@@ -1069,7 +1093,7 @@ export function registerRoutes(
       const demosWithFiles = await Promise.all(
         demos.map(async (demo: any) => {
           const files = await storage.getFilesByAlbum(demo.id);
-          const branding = await storage.getSettings(demo.userId!);
+          const branding = sanitizeBranding(await storage.getSettings(demo.userId!));
           return { ...demo, files, branding };
         })
       );
@@ -1188,6 +1212,12 @@ export function registerRoutes(
   app.patch("/api/albums/:id/portfolio-status", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const existing = await storage.getAlbum(req.params.id);
+      if (!existing) return res.status(404).json({ error: "Album not found" });
+      const user = req.user as any;
+      if (existing.userId !== user.id && !isAdminUser(user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
       const { showInPortfolio } = req.body;
       const album = await storage.updateAlbum(req.params.id, { 
         showInPortfolio: showInPortfolio ? 1 : 0
@@ -1202,17 +1232,50 @@ export function registerRoutes(
   app.get("/api/admin/albums", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
-      const user = req.user as any;
-      if (user.role !== 'admin' && user.email !== 'dilpreetsinghverma@gmail.com') {
+      if (!isAdminUser(req.user)) {
         return res.status(403).json({ error: "Admin privilege required" });
       }
-      const a = await storage.getAllAlbums();
-      // Attach cover thumbnail for each album
+      const allAlbums = await storage.getAllAlbums();
+      const database = getDb();
+      if (database) {
+        const allFiles = await database
+          .select({
+            albumId: files.albumId,
+            filePath: files.filePath,
+            fileType: files.fileType,
+          })
+          .from(files);
+
+        const statsByAlbum = new Map<string, { coverUrl: string | null; fileCount: number }>();
+        for (const f of allFiles) {
+          let entry = statsByAlbum.get(f.albumId);
+          if (!entry) {
+            entry = { coverUrl: null, fileCount: 0 };
+            statsByAlbum.set(f.albumId, entry);
+          }
+          if (f.fileType === "cover_front" && !entry.coverUrl) {
+            entry.coverUrl = f.filePath;
+          } else if (f.fileType === "sheet") {
+            entry.fileCount++;
+          }
+        }
+
+        const albumsWithCovers = allAlbums.map((album) => {
+          const stats = statsByAlbum.get(album.id);
+          return {
+            ...album,
+            coverUrl: stats?.coverUrl || null,
+            fileCount: stats?.fileCount || 0,
+          };
+        });
+        return res.json(albumsWithCovers);
+      }
+
       const albumsWithCovers = await Promise.all(
-        a.map(async (album) => {
-          const files = await storage.getFilesByAlbum(album.id);
-          const coverFile = files.find(f => f.fileType === 'cover_front');
-          return { ...album, coverUrl: coverFile?.filePath || null, fileCount: files.filter(f => f.fileType === 'sheet').length };
+        allAlbums.map(async (album) => {
+          const albumFiles = await storage.getFilesByAlbum(album.id);
+          const coverFile = albumFiles.find(f => f.fileType === 'cover_front');
+          return { ...album, coverUrl: coverFile?.filePath || null, fileCount: albumFiles.filter(f => f.fileType === 'sheet').length };
         })
       );
       res.json(albumsWithCovers);
@@ -1387,7 +1450,7 @@ export function registerRoutes(
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
       const albumId = req.params.id;
       const userId = (req.user as any).id;
-      const isAdmin = (req.user as any).role === 'admin' || ["admin@eventfold.com", "dilpreetsinghverma@gmail.com"].includes((req.user as any).email);
+      const isAdmin = isAdminUser(req.user);
 
       const album = await storage.getAlbum(albumId);
       if (!album) return res.status(404).json({ error: "Album not found" });
@@ -1395,13 +1458,34 @@ export function registerRoutes(
         return res.status(403).json({ error: "Forbidden" });
       }
 
+      const allowedFields = [
+        "title",
+        "date",
+        "theme",
+        "password",
+        "category",
+        "bgMusicUrl",
+        "sheetSize",
+        "sheetCustomWidth",
+        "sheetCustomHeight",
+        "sheetCustomMode",
+        "showInPortfolio",
+        "customBusinessName",
+        "customBusinessLogo",
+        "customContactWhatsApp",
+        "isLabAlbum",
+        ...(isAdmin ? ["expiresAt", "isPublicDemo", "demoCategory"] : []),
+      ] as const;
+
+      const albumUpdates = pickDefined(req.body, allowedFields);
+
       // Loophole closure & upgrade handler: If upgrading a personal album to a Lab Album (by setting branding or setting isLabAlbum: 1), deduct 1 credit.
       const isSettingBranding = 
-        req.body.customBusinessName !== undefined || 
-        req.body.customBusinessLogo !== undefined || 
-        req.body.customContactWhatsApp !== undefined;
+        albumUpdates.customBusinessName !== undefined || 
+        albumUpdates.customBusinessLogo !== undefined || 
+        albumUpdates.customContactWhatsApp !== undefined;
       
-      const isUpgradingToLab = req.body.isLabAlbum === 1 && album.isLabAlbum !== 1;
+      const isUpgradingToLab = albumUpdates.isLabAlbum === 1 && album.isLabAlbum !== 1;
 
       let creditDeducted = false;
 
@@ -1433,11 +1517,15 @@ export function registerRoutes(
         creditDeducted = true;
       }
 
+      if (Object.keys(albumUpdates).length === 0 && !creditDeducted) {
+        return res.json(album);
+      }
+
       let updatedAlbum;
       if (creditDeducted) {
         // Try to upgrade atomically (only if it was not already upgraded)
         const [row] = await db.update(albums)
-          .set({ ...req.body, isLabAlbum: 1 })
+          .set({ ...albumUpdates, isLabAlbum: 1 })
           .where(and(eq(albums.id, albumId), eq(albums.isLabAlbum, 0)))
           .returning();
         
@@ -1451,7 +1539,7 @@ export function registerRoutes(
 
           // Run the regular update since isLabAlbum is already 1
           const [row2] = await db.update(albums)
-            .set(req.body)
+            .set(albumUpdates)
             .where(eq(albums.id, albumId))
             .returning();
           updatedAlbum = row2;
@@ -1459,7 +1547,7 @@ export function registerRoutes(
       } else {
         // Regular update (already upgraded, or not setting branding, or admin)
         const [row] = await db.update(albums)
-          .set(req.body)
+          .set(albumUpdates)
           .where(eq(albums.id, albumId))
           .returning();
         updatedAlbum = row;
@@ -1500,15 +1588,19 @@ export function registerRoutes(
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
       const album = await storage.getAlbum(req.params.id);
       if (!album) return res.status(404).json({ error: "Album not found" });
-      if (album.userId !== (req.user as any).id && (req.user as any).role !== 'admin') {
+      if (album.userId !== (req.user as any).id && !isAdminUser(req.user)) {
         return res.status(403).json({ error: "Forbidden" });
       }
 
       const { fileOrders } = req.body; // Array of { id: string, orderIndex: number }
       if (!Array.isArray(fileOrders)) return res.status(400).json({ error: "Invalid order data" });
 
+      const albumFiles = await storage.getFilesByAlbum(req.params.id);
+      const validIds = new Set(albumFiles.map(f => f.id));
+      const safeOrders = fileOrders.filter((f: any) => f && validIds.has(f.id) && typeof f.orderIndex === "number");
+
       await Promise.all(
-        fileOrders.map((f: any) => storage.updateFile(f.id, { orderIndex: f.orderIndex }))
+        safeOrders.map((f: any) => storage.updateFile(f.id, { orderIndex: f.orderIndex }))
       );
 
       res.json({ success: true });
@@ -1538,7 +1630,13 @@ export function registerRoutes(
   // Delete album (Clean up database)
   app.delete("/api/albums/:id", async (req, res) => {
     try {
-      // NOTE: In a real app, you would also delete images from Cloudinary here
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const album = await storage.getAlbum(req.params.id);
+      if (!album) return res.status(404).json({ error: "Album not found" });
+      if (album.userId !== (req.user as any).id && !isAdminUser(req.user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
       await storage.deleteFilesByAlbum(req.params.id);
       await storage.deleteAlbum(req.params.id);
       res.json({ success: true });
@@ -1557,7 +1655,7 @@ export function registerRoutes(
       const album = await storage.getAlbum(file.albumId);
       if (!album) return res.status(404).json({ error: "Album not found" });
 
-      if (album.userId !== (req.user as any).id && (req.user as any).role !== 'admin') {
+      if (album.userId !== (req.user as any).id && !isAdminUser(req.user)) {
         return res.status(403).json({ error: "Forbidden" });
       }
 
@@ -1578,11 +1676,16 @@ export function registerRoutes(
       const album = await storage.getAlbum(file.albumId);
       if (!album) return res.status(404).json({ error: "Album not found" });
 
-      if (album.userId !== (req.user as any).id && (req.user as any).role !== 'admin') {
+      if (album.userId !== (req.user as any).id && !isAdminUser(req.user)) {
         return res.status(403).json({ error: "Forbidden" });
       }
 
-      const updated = await storage.updateFile(req.params.id, req.body);
+      const fileUpdates = pickDefined(req.body, ["filePath", "fileType", "orderIndex"]);
+      if (Object.keys(fileUpdates).length === 0) {
+        return res.json(file);
+      }
+
+      const updated = await storage.updateFile(req.params.id, fileUpdates);
       res.json(updated);
     } catch (e) {
       res.status(500).json({ error: "Failed to update file" });
@@ -1592,6 +1695,7 @@ export function registerRoutes(
   // Upload files (Supports both Direct Binary Upload & Meta-only Metadata)
   // We move multer INSIDE to allow JSON requests to pass through without being blocked
   app.post("/api/albums/:albumId/files", (req, res, next) => {
+    if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
     // If it's a JSON batch from the client uploader, skip Multer
     if (req.headers["content-type"]?.includes("application/json")) {
       return next();
@@ -1601,6 +1705,11 @@ export function registerRoutes(
   }, async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const album = await storage.getAlbum(req.params.albumId);
+      if (!album) return res.status(404).json({ error: "Album not found" });
+      if (album.userId !== (req.user as any).id && !isAdminUser(req.user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
       // HANDLE JSON BATCH UPLOAD (From Client-side direct Cloudinary uploads)
       if (req.body && req.body.files && Array.isArray(req.body.files)) {
         console.log(`Syncing ${req.body.files.length} remote assets from client for album ${req.params.albumId}`);
@@ -1696,35 +1805,53 @@ export function registerRoutes(
   app.get("/api/admin/cloud-usage", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
-      const user = req.user as any;
-      const adminEmails = ["admin@eventfold.com", "dilpreetsinghverma@gmail.com"];
-      if (user.role !== 'admin' && !adminEmails.includes(user.email)) {
+      if (!isAdminUser(req.user)) {
         return res.status(403).json({ error: "Admin privilege required" });
       }
 
-      // Query R2 bucket for real storage stats
-      const r2Stats = await listR2BucketStats();
-
-      // Count platform assets (albums + files in DB)
-      const allAlbums = await storage.getAllAlbums();
+      const database = getDb();
+      let r2Stats: Awaited<ReturnType<typeof listR2BucketStats>>;
+      let albumCount = 0;
       let totalFiles = 0;
       let r2Files = 0;
       let cloudinaryFiles = 0;
-      for (const album of allAlbums) {
-        const files = await storage.getFilesByAlbum(album.id);
-        totalFiles += files.length;
-        for (const f of files) {
+
+      if (database) {
+        const [stats, albumRows, fileRows] = await Promise.all([
+          listR2BucketStats(),
+          database.select({ id: albums.id }).from(albums),
+          database.select({ filePath: files.filePath }).from(files),
+        ]);
+        r2Stats = stats;
+        albumCount = albumRows.length;
+        totalFiles = fileRows.length;
+        for (const f of fileRows) {
           if (f.filePath?.includes('r2.dev') || f.filePath?.includes('r2.cloudflarestorage')) {
             r2Files++;
           } else if (f.filePath?.includes('cloudinary')) {
             cloudinaryFiles++;
           }
         }
+      } else {
+        r2Stats = await listR2BucketStats();
+        const allAlbums = await storage.getAllAlbums();
+        albumCount = allAlbums.length;
+        for (const album of allAlbums) {
+          const albumFiles = await storage.getFilesByAlbum(album.id);
+          totalFiles += albumFiles.length;
+          for (const f of albumFiles) {
+            if (f.filePath?.includes('r2.dev') || f.filePath?.includes('r2.cloudflarestorage')) {
+              r2Files++;
+            } else if (f.filePath?.includes('cloudinary')) {
+              cloudinaryFiles++;
+            }
+          }
+        }
       }
 
       const FREE_TIER_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
       const usedPercent = (r2Stats.totalSize / FREE_TIER_BYTES) * 100;
-      const avgAlbumSize = allAlbums.length > 0 ? r2Stats.totalSize / allAlbums.length : 300 * 1024 * 1024;
+      const avgAlbumSize = albumCount > 0 ? r2Stats.totalSize / albumCount : 300 * 1024 * 1024;
       const estimatedAlbumsRemaining = Math.max(0, Math.floor((FREE_TIER_BYTES - r2Stats.totalSize) / avgAlbumSize));
 
       res.json({
@@ -1745,7 +1872,7 @@ export function registerRoutes(
           folders: r2Stats.folderStats,
         },
         platform: {
-          total_albums: allAlbums.length,
+          total_albums: albumCount,
           total_files: totalFiles,
           r2_files: r2Files,
           cloudinary_legacy_files: cloudinaryFiles,
@@ -1787,9 +1914,7 @@ export function registerRoutes(
   app.get("/api/admin/storage-cleanup", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
-      const user = req.user as any;
-      const adminEmails = ["admin@eventfold.com", "dilpreetsinghverma@gmail.com"];
-      if (user.role !== 'admin' && !adminEmails.includes(user.email)) {
+      if (!isAdminUser(req.user)) {
         return res.status(403).json({ error: "Admin privilege required" });
       }
 
@@ -1803,85 +1928,103 @@ export function registerRoutes(
 
       const auth = Buffer.from(`${apiKey}:${apiSecret}`).toString('base64');
 
-      // Fetch all Cloudinary resources (images + videos)
-      let allCloudResources: any[] = [];
-      let nextCursor: string | undefined;
+      const fetchCloudinaryResources = async (resourceType: 'image' | 'video', maxPages: number) => {
+        const resources: any[] = [];
+        let nextCursor: string | undefined;
+        for (let page = 0; page < maxPages; page++) {
+          const params = new URLSearchParams({ max_results: '500' });
+          if (nextCursor) params.append('next_cursor', nextCursor);
 
-      // Paginate through all resources
-      for (let page = 0; page < 10; page++) {
-        const params = new URLSearchParams({ max_results: '500' });
-        if (nextCursor) params.append('next_cursor', nextCursor);
+          const cloudRes = await fetch(
+            `https://api.cloudinary.com/v1_1/${cloudName}/resources/${resourceType}?${params}`,
+            { headers: { Authorization: `Basic ${auth}` } }
+          );
 
-        const cloudRes = await fetch(
-          `https://api.cloudinary.com/v1_1/${cloudName}/resources/image?${params}`,
-          { headers: { Authorization: `Basic ${auth}` } }
-        );
-
-        if (!cloudRes.ok) break;
-        const data = await cloudRes.json();
-        allCloudResources.push(...(data.resources || []));
-        nextCursor = data.next_cursor;
-        if (!nextCursor) break;
-      }
-
-      // Also fetch video resources
-      nextCursor = undefined;
-      for (let page = 0; page < 5; page++) {
-        const params = new URLSearchParams({ max_results: '500', resource_type: 'video' });
-        if (nextCursor) params.append('next_cursor', nextCursor);
-
-        const cloudRes = await fetch(
-          `https://api.cloudinary.com/v1_1/${cloudName}/resources/video?${params}`,
-          { headers: { Authorization: `Basic ${auth}` } }
-        );
-
-        if (!cloudRes.ok) break;
-        const data = await cloudRes.json();
-        allCloudResources.push(...(data.resources || []));
-        nextCursor = data.next_cursor;
-        if (!nextCursor) break;
-      }
-
-      // Get ALL file paths from database (albums, settings, avatars)
-      const allAlbums = await storage.getAllAlbums();
-      const allDbPaths = new Set<string>();
-
-      // 1. Album files (sheets, covers, videos, audio)
-      for (const album of allAlbums) {
-        const files = await storage.getFilesByAlbum(album.id);
-        for (const f of files) {
-          allDbPaths.add(f.filePath);
-        }
-        // Also protect background music URLs
-        if (album.bgMusicUrl) allDbPaths.add(album.bgMusicUrl);
-      }
-
-      // 2. Business logos from settings (DO NOT delete these!)
-      const allUsers = await storage.getUsers();
-      for (const u of allUsers) {
-        try {
-          const s = await storage.getSettings(u.id);
-          if (s?.businessLogo && s.businessLogo.includes('cloudinary')) {
-            allDbPaths.add(s.businessLogo);
+          if (!cloudRes.ok) {
+            if (page === 0) {
+              const errBody = await cloudRes.json().catch(() => null);
+              throw new Error(errBody?.error?.message || `Cloudinary ${resourceType} API returned HTTP ${cloudRes.status}`);
+            }
+            break;
           }
-        } catch (e) {}
-
-        // 3. User avatars (Google profile pics are external, but custom ones could be Cloudinary)
-        if (u.avatar && u.avatar.includes('cloudinary')) {
-          allDbPaths.add(u.avatar);
+          const data = await cloudRes.json();
+          resources.push(...(data.resources || []));
+          nextCursor = data.next_cursor;
+          if (!nextCursor) break;
         }
-      }
+        return resources;
+      };
+
+      const loadDbPaths = async () => {
+        const allDbPaths = new Set<string>();
+        const database = getDb();
+
+        if (database) {
+          const [dbFiles, dbAlbums, dbSettings, dbUsers] = await Promise.all([
+            database.select({ filePath: files.filePath }).from(files),
+            database.select({ bgMusicUrl: albums.bgMusicUrl, customBusinessLogo: albums.customBusinessLogo }).from(albums),
+            database.select({ businessLogo: settings.businessLogo }).from(settings),
+            database.select({ avatar: users.avatar }).from(users),
+          ]);
+
+          for (const f of dbFiles) {
+            if (f.filePath) allDbPaths.add(f.filePath);
+          }
+          for (const a of dbAlbums) {
+            if (a.bgMusicUrl) allDbPaths.add(a.bgMusicUrl);
+            if (a.customBusinessLogo) allDbPaths.add(a.customBusinessLogo);
+          }
+          for (const s of dbSettings) {
+            if (s.businessLogo && s.businessLogo.includes('cloudinary')) {
+              allDbPaths.add(s.businessLogo);
+            }
+          }
+          for (const u of dbUsers) {
+            if (u.avatar && u.avatar.includes('cloudinary')) {
+              allDbPaths.add(u.avatar);
+            }
+          }
+          return allDbPaths;
+        }
+
+        const allAlbums = await storage.getAllAlbums();
+        for (const album of allAlbums) {
+          const albumFiles = await storage.getFilesByAlbum(album.id);
+          for (const f of albumFiles) {
+            allDbPaths.add(f.filePath);
+          }
+          if (album.bgMusicUrl) allDbPaths.add(album.bgMusicUrl);
+          if (album.customBusinessLogo) allDbPaths.add(album.customBusinessLogo);
+        }
+
+        const allUsers = await storage.getUsers();
+        for (const u of allUsers) {
+          try {
+            const s = await storage.getSettings(u.id);
+            if (s?.businessLogo && s.businessLogo.includes('cloudinary')) {
+              allDbPaths.add(s.businessLogo);
+            }
+          } catch (e) {}
+          if (u.avatar && u.avatar.includes('cloudinary')) {
+            allDbPaths.add(u.avatar);
+          }
+        }
+        return allDbPaths;
+      };
+
+      const [imageResources, videoResources, allDbPaths] = await Promise.all([
+        fetchCloudinaryResources('image', 10),
+        fetchCloudinaryResources('video', 5),
+        loadDbPaths(),
+      ]);
+
+      const allCloudResources = [...imageResources, ...videoResources];
+      const dbPathsList = Array.from(allDbPaths);
 
       // Find orphans (in Cloudinary but NOT referenced ANYWHERE in the platform)
       const orphans = allCloudResources.filter(r => {
-        const secureUrl = r.secure_url;
-        let found = false;
-        allDbPaths.forEach(dbPath => {
-          if (dbPath.includes(r.public_id) || secureUrl === dbPath) {
-            found = true;
-          }
-        });
-        return !found;
+        if (allDbPaths.has(r.secure_url)) return false;
+        return !dbPathsList.some(dbPath => dbPath.includes(r.public_id));
       });
 
       const orphanSize = orphans.reduce((acc: number, r: any) => acc + (r.bytes || 0), 0);
@@ -1902,28 +2045,36 @@ export function registerRoutes(
       });
     } catch (e: any) {
       console.error("Storage cleanup scan failed:", e);
-      res.status(500).json({ error: "Cleanup scan failed", details: e.message });
+      res.status(500).json({ error: e.message || "Cleanup scan failed", details: e.message });
     }
   });
 
-  // Admin: Delete orphan file from Cloudinary
-  app.delete("/api/admin/storage-cleanup/:publicId", async (req, res) => {
+  // Admin: Delete orphan file from Cloudinary (supports slashes via query param or wildcard path)
+  const handleDeleteOrphan = async (req: Request, res: Response) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
-      const user = req.user as any;
-      const adminEmails = ["admin@eventfold.com", "dilpreetsinghverma@gmail.com"];
-      if (user.role !== 'admin' && !adminEmails.includes(user.email)) {
+      if (!isAdminUser(req.user)) {
         return res.status(403).json({ error: "Admin privilege required" });
       }
 
       const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
       const apiKey = process.env.CLOUDINARY_API_KEY;
       const apiSecret = process.env.CLOUDINARY_API_SECRET;
+      if (!cloudName || !apiKey || !apiSecret) {
+        return res.status(500).json({ error: "Cloudinary credentials not configured" });
+      }
+
+      const rawId = typeof req.query.publicId === 'string' ? req.query.publicId : (req.params[0] || req.params.publicId || '');
+      const publicId = decodeURIComponent(rawId);
+      if (!publicId) {
+        return res.status(400).json({ error: "Missing publicId" });
+      }
+
+      const resourceType = req.query.resourceType === 'video' ? 'video' : 'image';
       const auth = Buffer.from(`${apiKey}:${apiSecret}`).toString('base64');
-      const publicId = decodeURIComponent(req.params.publicId);
 
       const delRes = await fetch(
-        `https://api.cloudinary.com/v1_1/${cloudName}/resources/image/upload?public_ids=${encodeURIComponent(publicId)}`,
+        `https://api.cloudinary.com/v1_1/${cloudName}/resources/${resourceType}/upload?public_ids=${encodeURIComponent(publicId)}`,
         {
           method: 'DELETE',
           headers: { Authorization: `Basic ${auth}` }
@@ -1931,15 +2082,17 @@ export function registerRoutes(
       );
 
       if (!delRes.ok) {
-        return res.status(500).json({ error: "Failed to delete from Cloudinary" });
+        const errBody = await delRes.json().catch(() => null);
+        return res.status(500).json({ error: errBody?.error?.message || "Failed to delete from Cloudinary" });
       }
 
       res.json({ success: true, deleted: publicId });
     } catch (e: any) {
       res.status(500).json({ error: "Delete failed", details: e.message });
     }
- 
-  });
+  };
+  app.delete("/api/admin/storage-cleanup", handleDeleteOrphan);
+  app.delete("/api/admin/storage-cleanup/*", handleDeleteOrphan);
   // (Legacy Stripe Methods removed - now using /api/billing routes)
 
   // Admin: Export Users to CSV
@@ -2159,6 +2312,9 @@ export function registerRoutes(
   app.get("/api/admin/exhibitions", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      if (!isAdminUser(req.user)) {
+        return res.status(403).json({ error: "Admin privilege required" });
+      }
       const exhibitions = await storage.getExhibitions();
       res.json({ success: true, exhibitions });
     } catch (e: any) {

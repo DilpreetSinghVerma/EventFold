@@ -157,34 +157,36 @@ if (process.env.VERCEL) {
     });
 }
 
-// Background cleanup & notification task (Every hour)
+// Background cleanup & notification task (Every hour on non-serverless servers; Vercel uses /api/cron/check-notifications)
 import { storage } from "./storage";
 import { checkAndSendAlbumExpiryNotifications, checkAndSendSubscriptionExpiryNotifications } from "./lib/notifications";
 
-// Run initial checks on startup after 10s
-setTimeout(() => {
-  log("Running startup checks for subscription expirations & reminders...");
-  checkAndSendSubscriptionExpiryNotifications().catch(e => log(`Startup Subscription Notifications Check Failed: ${e.message}`, "error"));
-}, 10000);
+if (!process.env.VERCEL) {
+  // Run initial checks on startup after 10s
+  setTimeout(() => {
+    log("Running startup checks for subscription expirations & reminders...");
+    checkAndSendSubscriptionExpiryNotifications().catch(e => log(`Startup Subscription Notifications Check Failed: ${e.message}`, "error"));
+  }, 10000);
 
-setInterval(() => {
-  log("Running background cleanup for expired albums...");
-  storage.cleanupExpiredAlbums().catch(e => log(`Cleanup Failed: ${e.message}`, "error"));
-  
-  log("Running background checks for free trial album expirations...");
-  checkAndSendAlbumExpiryNotifications().catch(e => log(`Expiry Notifications Check Failed: ${e.message}`, "error"));
+  setInterval(() => {
+    log("Running background cleanup for expired albums...");
+    storage.cleanupExpiredAlbums().catch(e => log(`Cleanup Failed: ${e.message}`, "error"));
+    
+    log("Running background checks for free trial album expirations...");
+    checkAndSendAlbumExpiryNotifications().catch(e => log(`Expiry Notifications Check Failed: ${e.message}`, "error"));
 
-  log("Running background checks for subscription expirations & reminders...");
-  checkAndSendSubscriptionExpiryNotifications().catch(e => log(`Subscription Notifications Check Failed: ${e.message}`, "error"));
+    log("Running background checks for subscription expirations & reminders...");
+    checkAndSendSubscriptionExpiryNotifications().catch(e => log(`Subscription Notifications Check Failed: ${e.message}`, "error"));
 
-  log("Running background sweep for expired subscriptions...");
-  db.execute(sql`
-    UPDATE "users"
-    SET "plan" = 'free'
-    WHERE "plan" != 'free'
-      AND "subscription_expires_at" IS NOT NULL
-      AND "subscription_expires_at" < NOW();
-  `).catch((e: any) => log(`Subscription Expiration Sweep Failed: ${e.message}`, "error"));
-}, 60 * 60 * 1000);
+    log("Running background sweep for expired subscriptions...");
+    db.execute(sql`
+      UPDATE "users"
+      SET "plan" = 'free'
+      WHERE "plan" != 'free'
+        AND "subscription_expires_at" IS NOT NULL
+        AND "subscription_expires_at" < NOW();
+    `).catch((e: any) => log(`Subscription Expiration Sweep Failed: ${e.message}`, "error"));
+  }, 60 * 60 * 1000);
+}
 
 export default app;

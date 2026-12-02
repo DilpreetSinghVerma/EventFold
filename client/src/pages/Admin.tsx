@@ -795,7 +795,10 @@ export default function Admin() {
     setCleanupLoading(true);
     try {
       const res = await fetch('/api/admin/storage-cleanup');
-      if (!res.ok) throw new Error('Scan failed');
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(err?.error || err?.message || `Scan failed (HTTP ${res.status})`);
+      }
       const data = await res.json();
       setCleanupData(data);
     } catch (e: any) {
@@ -2214,11 +2217,18 @@ export default function Admin() {
                                   onClick={async () => {
                                     if (!confirm(`Delete "${o.public_id}" from Cloudinary?`)) return;
                                     try {
-                                      await fetch(`/api/admin/storage-cleanup/${encodeURIComponent(o.public_id)}`, { method: 'DELETE' });
+                                      const delRes = await fetch(
+                                        `/api/admin/storage-cleanup?publicId=${encodeURIComponent(o.public_id)}&resourceType=${encodeURIComponent(o.resource_type || 'image')}`,
+                                        { method: 'DELETE' }
+                                      );
+                                      if (!delRes.ok) {
+                                        const err = await delRes.json().catch(() => null);
+                                        throw new Error(err?.error || `Delete failed (HTTP ${delRes.status})`);
+                                      }
                                       toast({ title: `Deleted: ${o.public_id}` });
                                       fetchCleanup();
-                                    } catch (e) {
-                                      toast({ title: 'Delete failed', variant: 'destructive' });
+                                    } catch (e: any) {
+                                      toast({ title: e?.message || 'Delete failed', variant: 'destructive' });
                                     }
                                   }}
                                 >
