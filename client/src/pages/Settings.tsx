@@ -4,11 +4,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { ArrowLeft, Save, Building2, Lock, Smartphone, Globe, CheckCircle2, Loader2, Sparkles, Upload, X, ImagePlus, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Save, Building2, Lock, Smartphone, Globe, CheckCircle2, Loader2, Sparkles, Upload, X, ImagePlus, AlertTriangle, Pencil } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
 import { useAuth } from '@/lib/auth';
 import { CreditCard, Rocket, Crown, History, ExternalLink } from 'lucide-react';
+import { PublicProfileEditorDialog } from '@/components/PublicProfileEditorDialog';
 
 export default function Settings() {
     const [, setLocation] = useLocation();
@@ -18,21 +19,27 @@ export default function Settings() {
     const [uploadingLogo, setUploadingLogo] = useState(false);
     const { user, buyAlbumCredit, startRazorpayCheckout } = useAuth();
     const [activeTab, setActiveTab] = useState<'profile' | 'billing'>('profile');
+    const [profileEditorOpen, setProfileEditorOpen] = useState(false);
     const [settings, setSettings] = useState({
         businessName: '',
         businessLogo: '',
         contactWhatsApp: '',
         adminPassword: '',
+        publicProfileSlug: '',
     });
 
-    useEffect(() => {
-        fetch('/api/settings')
+    const loadSettings = useCallback(() => {
+        return fetch('/api/settings')
             .then(res => res.json())
             .then(data => {
                 setSettings(data);
                 setLoading(false);
             });
     }, []);
+
+    useEffect(() => {
+        loadSettings();
+    }, [loadSettings]);
 
     const onDropLogo = useCallback(async (acceptedFiles: File[]) => {
         if (acceptedFiles.length === 0) return;
@@ -69,9 +76,18 @@ export default function Settings() {
             const res = await fetch('/api/settings', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(settings),
+                body: JSON.stringify({
+                    businessName: settings.businessName,
+                    businessLogo: settings.businessLogo,
+                    contactWhatsApp: settings.contactWhatsApp,
+                    adminPassword: settings.adminPassword,
+                }),
             });
             if (res.ok) {
+                const data = await res.json().catch(() => ({}));
+                if (data.publicProfileSlug) {
+                    setSettings(prev => ({ ...prev, publicProfileSlug: data.publicProfileSlug }));
+                }
                 setSuccess(true);
                 setTimeout(() => setSuccess(false), 3000);
             } else {
@@ -273,6 +289,40 @@ export default function Settings() {
                         <div className="md:col-span-2 space-y-8">
                             {activeTab === 'profile' ? (
                                 <>
+                                    <Card className="glass border-emerald-500/20 bg-emerald-500/[0.03] overflow-hidden">
+                                        <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                            <div className="space-y-1">
+                                                <div className="inline-flex items-center gap-2 text-emerald-400 text-[10px] font-black uppercase tracking-widest">
+                                                    <Globe className="w-3.5 h-3.5" /> Public Profile Page
+                                                </div>
+                                                <p className="text-sm font-bold text-white font-mono">
+                                                    /studio/{settings.publicProfileSlug || user?.id}
+                                                </p>
+                                                <p className="text-xs text-white/40">
+                                                    Personalize your cover banner, handle, bio, location, and social links.
+                                                </p>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                                <Button
+                                                    type="button"
+                                                    variant="secondary"
+                                                    onClick={() => setProfileEditorOpen(true)}
+                                                    className="h-10 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs gap-1.5 border border-white/10"
+                                                >
+                                                    <Pencil className="w-3.5 h-3.5" /> Customize Profile
+                                                </Button>
+                                                <Link href={`/studio/${settings.publicProfileSlug || user?.id}`}>
+                                                    <Button
+                                                        type="button"
+                                                        className="h-10 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1.5"
+                                                    >
+                                                        <ExternalLink className="w-3.5 h-3.5" /> Public Profile
+                                                    </Button>
+                                                </Link>
+                                            </div>
+                                        </CardContent>
+                                    </Card>
+
                                     <Card className="glass border-white/5 overflow-hidden">
                                         <CardHeader className="bg-white/[0.02] border-b border-white/5">
                                             <CardTitle>Studio Identity</CardTitle>
@@ -486,6 +536,12 @@ export default function Settings() {
                     </div>
                 </form>
             </main>
+
+            <PublicProfileEditorDialog
+                open={profileEditorOpen}
+                onOpenChange={setProfileEditorOpen}
+                onSaved={() => { loadSettings(); }}
+            />
         </div>
     );
 }

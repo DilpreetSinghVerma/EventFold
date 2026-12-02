@@ -80,6 +80,14 @@ export const settings = pgTable("settings", {
   businessLogo: text("business_logo"),
   contactWhatsApp: text("contact_whatsapp"),
   adminPassword: text("admin_password").notNull().default("admin123"),
+  studioSlug: text("studio_slug").unique(),
+  studioBio: text("studio_bio"),
+  studioTagline: text("studio_tagline"),
+  studioLocation: text("studio_location"),
+  studioInstagram: text("studio_instagram"),
+  studioYoutube: text("studio_youtube"),
+  studioWebsite: text("studio_website"),
+  studioCoverUrl: text("studio_cover_url"),
 });
 
 

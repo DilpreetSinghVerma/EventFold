@@ -2,7 +2,7 @@ import { Link } from 'wouter';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, QrCode, Eye, Trash2, LayoutGrid, Calendar, LogOut, Settings as SettingsIcon, Lock, Loader2, Sparkles, User as UserIcon, Crown, Copy, Download, Share2, Check, ShieldAlert, BarChart3, FolderHeart, ChevronDown, Clock, TrendingUp, Building2, AlertTriangle, Gift, Trophy, Star, Flame, Medal, Gem, Zap, X, Play, Globe, ExternalLink } from 'lucide-react';
+import { Plus, QrCode, Eye, Trash2, LayoutGrid, Calendar, LogOut, Settings as SettingsIcon, Lock, Loader2, Sparkles, User as UserIcon, Crown, Copy, Download, Share2, Check, ShieldAlert, BarChart3, FolderHeart, ChevronDown, Clock, TrendingUp, Building2, AlertTriangle, Gift, Trophy, Star, Flame, Medal, Gem, Zap, X, Play, Globe, ExternalLink, Pencil } from 'lucide-react';
 
 import { QRCodeSVG } from 'qrcode.react';
 import { Badge } from '@/components/ui/badge';
@@ -21,6 +21,7 @@ import { useAuth } from '@/lib/auth';
 import { AdBanner } from '@/components/AdBanner';
 import { ContactModal } from '@/components/ContactModal';
 import { DemoVideoPlayer } from '@/components/DemoVideoPlayer';
+import { PublicProfileEditorDialog } from '@/components/PublicProfileEditorDialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 
@@ -476,6 +477,7 @@ export default function Dashboard() {
   const [studioNameSaved, setStudioNameSaved] = useState(false);
   const [studioNameError, setStudioNameError] = useState('');
   const [portfolioLinkCopied, setPortfolioLinkCopied] = useState(false);
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
 
   // Parse URL for success/cancel params
   const { search } = typeof window !== 'undefined' ? window.location : { search: '' };
@@ -540,7 +542,12 @@ export default function Dashboard() {
         body: JSON.stringify({ businessName: name }),
       });
       if (res.ok) {
-        setSettings((prev: any) => ({ ...prev, businessName: name }));
+        const data = await res.json().catch(() => ({}));
+        setSettings((prev: any) => ({
+          ...prev,
+          businessName: name,
+          publicProfileSlug: data.publicProfileSlug || prev?.publicProfileSlug,
+        }));
         setStudioNameSaved(true);
         setTimeout(() => setStudioNameSaved(false), 2500);
       }
@@ -581,10 +588,10 @@ export default function Dashboard() {
       if (!res.ok) throw new Error('Failed to update portfolio visibility');
       setAlbums(prev => prev.map(a => a.id === album.id ? { ...a, showInPortfolio: nextValue ? 1 : 0 } : a));
       toast({
-        title: nextValue ? 'Added to Public Portfolio' : 'Removed from Portfolio',
+        title: nextValue ? 'Added to Public Profile' : 'Removed from Public Profile',
         description: nextValue
-          ? 'This album is now live on your Studio Portfolio page.'
-          : 'This album is hidden from your Studio Portfolio page.',
+          ? 'This album is now visible on your Public Profile.'
+          : 'This album is hidden from your Public Profile.',
       });
     } catch {
       toast({ title: 'Failed to update portfolio visibility', variant: 'destructive' });
@@ -647,7 +654,7 @@ export default function Dashboard() {
                     }`}
                   >
                     <Globe className="w-3.5 h-3.5 mr-1.5" />
-                    {album.showInPortfolio === 1 ? 'In Public Portfolio ✓' : 'Add to Portfolio'}
+                    {album.showInPortfolio === 1 ? 'On Public Profile ✓' : 'Add to Public Profile'}
                   </Button>
                 )}
 
@@ -1162,6 +1169,14 @@ export default function Dashboard() {
                 <DemoVideoPlayer videoId="tj3D99ivEjg" autoPlay className="mt-2" />
               </DialogContent>
             </Dialog>
+
+            {user?.id && (
+              <Link href={`/studio/${settings?.publicProfileSlug || user.id}`}>
+                <Button variant="ghost" className="rounded-xl text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
+                  <Globe className="w-3.5 h-3.5 mr-1.5" /> Public Profile
+                </Button>
+              </Link>
+            )}
             
             {isAdmin && (
               <Link href="/admin">
@@ -1448,50 +1463,63 @@ export default function Dashboard() {
             </p>
           </div>
 
-          {dashboardMode === 'personal' && user?.id && (
-            <div className="glass rounded-2xl border border-white/10 p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
-                  <Globe className="w-4 h-4" />
+          {dashboardMode === 'personal' && user?.id && (() => {
+            const publicSlug = settings?.publicProfileSlug || user.id;
+            const liveCount = modeFilteredAlbums.filter(a => a.showInPortfolio === 1).length;
+            return (
+              <div className="glass rounded-2xl border border-white/10 p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
+                    <Globe className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                      Public Profile · {liveCount} {liveCount === 1 ? 'Album' : 'Albums'} Live
+                    </p>
+                    <p className="text-xs text-white/50 truncate max-w-[240px] font-mono">
+                      /studio/{publicSlug}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-                    Instagram Bio Portfolio · {modeFilteredAlbums.filter(a => a.showInPortfolio === 1).length} Live
-                  </p>
-                  <p className="text-xs text-white/50 truncate max-w-[230px] font-mono">
-                    /studio/{user.id}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    const url = `${window.location.origin}/studio/${user.id}`;
-                    navigator.clipboard.writeText(url);
-                    setPortfolioLinkCopied(true);
-                    toast({ title: 'Portfolio link copied!', description: 'Paste this link in your Instagram Bio or WhatsApp Business profile.' });
-                    setTimeout(() => setPortfolioLinkCopied(false), 2000);
-                  }}
-                  className="h-9 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold gap-1.5 border border-white/10"
-                >
-                  {portfolioLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  {portfolioLinkCopied ? 'Copied' : 'Copy Bio Link'}
-                </Button>
-                <a href={`/studio/${user.id}`} target="_blank" rel="noopener noreferrer">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Button
                     type="button"
                     size="sm"
-                    className="h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold gap-1.5"
+                    variant="secondary"
+                    onClick={() => setProfileEditorOpen(true)}
+                    className="h-9 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold gap-1.5 border border-white/10"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" /> View
+                    <Pencil className="w-3.5 h-3.5" /> Customize
                   </Button>
-                </a>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      const url = `${window.location.origin}/studio/${publicSlug}`;
+                      navigator.clipboard.writeText(url);
+                      setPortfolioLinkCopied(true);
+                      toast({ title: 'Public profile link copied!' });
+                      setTimeout(() => setPortfolioLinkCopied(false), 2000);
+                    }}
+                    className="h-9 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold gap-1.5 border border-white/10"
+                  >
+                    {portfolioLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {portfolioLinkCopied ? 'Copied' : 'Copy Link'}
+                  </Button>
+                  <Link href={`/studio/${publicSlug}`}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" /> Public Profile
+                    </Button>
+                  </Link>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Gallery Controls: Categories & Search */}
@@ -1626,6 +1654,12 @@ export default function Dashboard() {
             </AnimatePresence>
           </div>
         )}
+      <PublicProfileEditorDialog
+        open={profileEditorOpen}
+        onOpenChange={setProfileEditorOpen}
+        onSaved={() => fetchSettings()}
+      />
+
       {/* Referral Program Modal */}
       <Dialog open={referralOpen} onOpenChange={(open) => {
         setReferralOpen(open);

@@ -1,4 +1,4 @@
-import { eq, asc, desc, lte, and, isNotNull, sql, inArray, gt } from "drizzle-orm";
+import { eq, asc, desc, lte, and, isNotNull, sql, inArray, gt, ne } from "drizzle-orm";
 import { db, getDb } from "./db";
 import express, { type Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
@@ -88,6 +88,14 @@ function pickDefined(source: any, allowedKeys: readonly string[]) {
     }
   }
   return result;
+}
+
+function slugifyStudioName(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 function summarizeFilesByAlbum(fileRows: Array<{ albumId: string; filePath: string; fileType: string }>) {
@@ -198,8 +206,11 @@ export function registerRoutes(
   app.get("/api/settings", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
-      const s = await storage.getSettings((req.user as any).id);
-      res.json(s);
+      const userId = (req.user as any).id;
+      const s = await storage.getSettings(userId);
+      const fallbackSlug = slugifyStudioName(s?.businessName || "");
+      const publicProfileSlug = s?.studioSlug || (fallbackSlug.length >= 3 ? fallbackSlug : userId);
+      res.json({ ...s, publicProfileSlug });
     } catch (e) {
       res.status(500).json({ error: "Failed to fetch settings" });
     }
@@ -253,17 +264,97 @@ export function registerRoutes(
     }
   });
 
-  // Update Business Settings
+  // Update Business Settings & Public Profile
   app.patch("/api/settings", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
-      const updates = pickDefined(req.body, ["businessName", "businessLogo", "contactWhatsApp", "adminPassword"]);
+      const userId = (req.user as any).id;
+      const updates = pickDefined(req.body, [
+        "businessName",
+        "businessLogo",
+        "contactWhatsApp",
+        "adminPassword",
+        "studioSlug",
+        "studioBio",
+        "studioTagline",
+        "studioLocation",
+        "studioInstagram",
+        "studioYoutube",
+        "studioWebsite",
+        "studioCoverUrl",
+      ]);
       if (Object.keys(updates).length === 0) {
-        return res.json({ success: true });
+        const current = await storage.getSettings(userId);
+        const fallbackSlug = slugifyStudioName(current?.businessName || "");
+        return res.json({ success: true, publicProfileSlug: current?.studioSlug || (fallbackSlug.length >= 3 ? fallbackSlug : userId) });
       }
-      await storage.updateSettings((req.user as any).id, updates);
-      res.json({ success: true });
-    } catch (e) {
+
+      const database = getDb();
+      const current = await storage.getSettings(userId);
+
+      // Handle explicit custom handle update
+      if (updates.studioSlug !== undefined) {
+        const rawSlug = String(updates.studioSlug || "").trim();
+        if (rawSlug === "") {
+          updates.studioSlug = null;
+        } else {
+          const normalized = slugifyStudioName(rawSlug);
+          if (normalized.length < 3) {
+            return res.status(400).json({ error: "Profile handle must be at least 3 letters or numbers." });
+          }
+          if (database) {
+            const [conflict] = await database
+              .select({ userId: settings.userId })
+              .from(settings)
+              .where(and(eq(settings.studioSlug, normalized), ne(settings.userId, userId)))
+              .limit(1);
+            if (conflict) {
+              return res.status(409).json({ error: "This studio URL handle is already taken. Try adding your city or suffix." });
+            }
+          }
+          updates.studioSlug = normalized;
+        }
+      } else if (updates.businessName && !current?.studioSlug) {
+        // Auto-generate a unique studio slug from businessName when user hasn't set one yet
+        const base = slugifyStudioName(String(updates.businessName));
+        if (base.length >= 3) {
+          let candidate = base;
+          if (database) {
+            const [conflict] = await database
+              .select({ userId: settings.userId })
+              .from(settings)
+              .where(and(eq(settings.studioSlug, candidate), ne(settings.userId, userId)))
+              .limit(1);
+            if (conflict) {
+              candidate = `${base}-${userId.slice(0, 4).toLowerCase()}`;
+            }
+          }
+          updates.studioSlug = candidate;
+        }
+      }
+
+      // Normalize optional empty strings to null
+      for (const optKey of [
+        "studioBio",
+        "studioTagline",
+        "studioLocation",
+        "studioInstagram",
+        "studioYoutube",
+        "studioWebsite",
+        "studioCoverUrl",
+      ]) {
+        if (typeof updates[optKey] === "string" && updates[optKey].trim() === "") {
+          updates[optKey] = null;
+        }
+      }
+
+      await storage.updateSettings(userId, updates);
+      const updated = await storage.getSettings(userId);
+      const fallbackSlug = slugifyStudioName(updated?.businessName || "");
+      const publicProfileSlug = updated?.studioSlug || (fallbackSlug.length >= 3 ? fallbackSlug : userId);
+      res.json({ success: true, publicProfileSlug, settings: updated });
+    } catch (e: any) {
+      console.error("Failed to update settings:", e);
       res.status(500).json({ error: "Failed to update settings" });
     }
   });
@@ -1225,13 +1316,55 @@ export function registerRoutes(
     }
   });
 
-  // Public: Studio Portfolio Showcase
+  // Public: Studio Portfolio Showcase (supports studio handle slug OR user ID)
   app.get("/api/studios/:userId/portfolio", async (req, res) => {
     try {
-      const studioUser = await storage.getUser(req.params.userId);
-      if (!studioUser) return res.status(404).json({ error: "Studio not found" });
+      const identifier = decodeURIComponent(req.params.userId || "").trim();
+      const normalizedSlug = slugifyStudioName(identifier);
+      const database = getDb();
 
-      const studioSettings = sanitizeBranding(await storage.getSettings(studioUser.id));
+      let studioUser: any = undefined;
+      let studioSettings: any = undefined;
+
+      // 1. Try exact studioSlug match first
+      if (database && normalizedSlug) {
+        const [matchedSetting] = await database
+          .select()
+          .from(settings)
+          .where(eq(sql`lower(${settings.studioSlug})`, normalizedSlug))
+          .limit(1);
+        if (matchedSetting) {
+          studioUser = await storage.getUser(matchedSetting.userId);
+          studioSettings = sanitizeBranding(matchedSetting);
+        }
+      }
+
+      // 2. Fallback to direct user ID lookup (keeps UUID links working)
+      if (!studioUser) {
+        const byId = await storage.getUser(identifier);
+        if (byId) {
+          studioUser = byId;
+          studioSettings = sanitizeBranding(await storage.getSettings(byId.id));
+        }
+      }
+
+      // 3. Fallback to matching slugified businessName for studios without a saved slug yet
+      if (!studioUser && database && normalizedSlug) {
+        const allSettings = await database.select().from(settings);
+        const nameMatch = allSettings.find(
+          (row: any) => slugifyStudioName(row.businessName || "") === normalizedSlug
+        );
+        if (nameMatch) {
+          studioUser = await storage.getUser(nameMatch.userId);
+          studioSettings = sanitizeBranding(nameMatch);
+        }
+      }
+
+      if (!studioUser) return res.status(404).json({ error: "Studio not found" });
+      if (!studioSettings) {
+        studioSettings = sanitizeBranding(await storage.getSettings(studioUser.id));
+      }
+
       const userAlbums = await storage.getAlbumsByUser(studioUser.id);
       const now = new Date();
 
@@ -1241,7 +1374,6 @@ export function registerRoutes(
 
       let statsByAlbum = new Map<string, { coverUrl: string | null; fileCount: number }>();
       if (portfolioAlbums.length > 0) {
-        const database = getDb();
         if (database) {
           const portfolioIds = portfolioAlbums.map((a) => a.id);
           const rows = await database
@@ -1274,12 +1406,25 @@ export function registerRoutes(
         };
       });
 
+      const totalViews = portfolioAlbums.reduce((sum, a) => sum + (a.views || 0), 0);
+      const fallbackSlug = slugifyStudioName(studioSettings?.businessName || "");
+      const publicSlug = studioSettings?.studioSlug || (fallbackSlug.length >= 3 ? fallbackSlug : studioUser.id);
+
       res.json({
         studio: {
           id: studioUser.id,
           businessName: studioSettings?.businessName || studioUser.name || "Photography Studio",
           businessLogo: studioSettings?.businessLogo || null,
           contactWhatsApp: studioSettings?.contactWhatsApp || null,
+          studioSlug: publicSlug,
+          studioBio: studioSettings?.studioBio || null,
+          studioTagline: studioSettings?.studioTagline || null,
+          studioLocation: studioSettings?.studioLocation || null,
+          studioInstagram: studioSettings?.studioInstagram || null,
+          studioYoutube: studioSettings?.studioYoutube || null,
+          studioWebsite: studioSettings?.studioWebsite || null,
+          studioCoverUrl: studioSettings?.studioCoverUrl || null,
+          totalViews,
         },
         albums: safeAlbums,
       });

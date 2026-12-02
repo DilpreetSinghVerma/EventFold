@@ -12,7 +12,7 @@ const httpServer = createServer(app);
 import { db } from "./db";
 import { sql } from "drizzle-orm";
 
-(async () => {
+const migrationPromise = (async () => {
   try {
     console.log("Running auto-migrations...");
     await db.execute(sql`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "last_active_at" timestamp;`);
@@ -24,6 +24,15 @@ import { sql } from "drizzle-orm";
     await db.execute(sql`ALTER TABLE "albums" ADD COLUMN IF NOT EXISTS "sheet_custom_width" integer;`);
     await db.execute(sql`ALTER TABLE "albums" ADD COLUMN IF NOT EXISTS "sheet_custom_height" integer;`);
     await db.execute(sql`ALTER TABLE "albums" ADD COLUMN IF NOT EXISTS "sheet_custom_mode" varchar(10) DEFAULT 'page';`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_slug" text;`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_bio" text;`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_tagline" text;`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_location" text;`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_instagram" text;`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_youtube" text;`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_website" text;`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_cover_url" text;`);
+    await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS "settings_studio_slug_unique" ON "settings" ("studio_slug");`);
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS "broadcasts" (
           "id" serial PRIMARY KEY NOT NULL,
@@ -58,6 +67,12 @@ import { sql } from "drizzle-orm";
     console.error("Auto-migration failed (this is usually fine if columns exist):", err.message);
   }
 })();
+
+// Ensure auto-migrations finish before any API request queries new columns on cold start
+app.use('/api', async (_req, _res, next) => {
+  await migrationPromise;
+  next();
+});
 
 // MIDDLEWARE (JSON Body Parser MUST be before setupAuth for passport-local to work)
 app.use(

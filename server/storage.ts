@@ -110,9 +110,23 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getSettings(userId: string): Promise<any> {
-    if (!db) return { businessName: "EventFold Studio", businessLogo: null, contactWhatsApp: null, adminPassword: "admin123" };
+    const defaults = {
+      businessName: "EventFold Studio",
+      businessLogo: null,
+      contactWhatsApp: null,
+      adminPassword: "admin123",
+      studioSlug: null,
+      studioBio: null,
+      studioTagline: null,
+      studioLocation: null,
+      studioInstagram: null,
+      studioYoutube: null,
+      studioWebsite: null,
+      studioCoverUrl: null,
+    };
+    if (!db) return defaults;
     const [row] = await db.select().from(settings).where(eq(settings.userId, userId));
-    return row || { businessName: "EventFold Studio", businessLogo: null, contactWhatsApp: null, adminPassword: "admin123" };
+    return row ? { ...defaults, ...row } : defaults;
   }
 
   async updateSettings(userId: string, data: any): Promise<void> {
@@ -533,7 +547,20 @@ export class MemStorage implements IStorage {
   }
 
   async getSettings(userId: string): Promise<any> {
-    return this.settings.get(userId) || { businessName: "EventFold Studio", businessLogo: null, contactWhatsApp: null, adminPassword: "admin123" };
+    return this.settings.get(userId) || {
+      businessName: "EventFold Studio",
+      businessLogo: null,
+      contactWhatsApp: null,
+      adminPassword: "admin123",
+      studioSlug: null,
+      studioBio: null,
+      studioTagline: null,
+      studioLocation: null,
+      studioInstagram: null,
+      studioYoutube: null,
+      studioWebsite: null,
+      studioCoverUrl: null,
+    };
   }
 
   async updateSettings(userId: string, data: any): Promise<void> {
