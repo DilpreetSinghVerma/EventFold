@@ -8,6 +8,7 @@ import { useI18n, LanguageToggle } from "@/lib/i18n";
 import weddingCover from '@assets/generated_images/wedding_album_cover_art.png';
 import { ContactForm } from '@/components/ContactForm';
 import { Footer } from '@/components/Footer';
+import { DemoVideoPlayer } from '@/components/DemoVideoPlayer';
 import { useState, useEffect } from 'react';
 
 // Local demo assets
@@ -303,6 +304,26 @@ export default function Home() {
                   ))}
                 </div>
               </div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.7 }}
+                className="mt-16 max-w-4xl mx-auto space-y-6"
+              >
+                <div className="text-center space-y-2">
+                  <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-[10px] font-black uppercase tracking-[0.25em]">
+                    <Youtube className="w-3.5 h-3.5" /> {t('watchWalkthrough')}
+                  </span>
+                  <p className="text-sm text-white/40">{t('walkthroughSubtitle')}</p>
+                </div>
+                <DemoVideoPlayer
+                  videoId="tj3D99ivEjg"
+                  badgeText={t('watchWalkthrough')}
+                  subtitleText={t('walkthroughSubtitle')}
+                />
+              </motion.div>
             </div>
           </section>
 

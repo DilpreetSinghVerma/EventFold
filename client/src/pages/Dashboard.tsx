@@ -2,7 +2,7 @@ import { Link } from 'wouter';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, QrCode, Eye, Trash2, LayoutGrid, Calendar, LogOut, Settings as SettingsIcon, Lock, Loader2, Sparkles, User as UserIcon, Crown, Copy, Download, Share2, Check, ShieldAlert, BarChart3, FolderHeart, ChevronDown, Clock, TrendingUp, Building2, AlertTriangle, Gift, Trophy, Star, Flame, Medal, Gem, Zap, X } from 'lucide-react';
+import { Plus, QrCode, Eye, Trash2, LayoutGrid, Calendar, LogOut, Settings as SettingsIcon, Lock, Loader2, Sparkles, User as UserIcon, Crown, Copy, Download, Share2, Check, ShieldAlert, BarChart3, FolderHeart, ChevronDown, Clock, TrendingUp, Building2, AlertTriangle, Gift, Trophy, Star, Flame, Medal, Gem, Zap, X, Play } from 'lucide-react';
 
 import { QRCodeSVG } from 'qrcode.react';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +20,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { AdBanner } from '@/components/AdBanner';
 import { ContactModal } from '@/components/ContactModal';
+import { DemoVideoPlayer } from '@/components/DemoVideoPlayer';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 
@@ -1104,6 +1105,25 @@ export default function Dashboard() {
                 Support
               </Button>
             </ContactModal>
+
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="ghost" className="rounded-xl text-white/50 hover:text-white glass border-none shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
+                  <Play className="w-3.5 h-3.5 mr-1.5 text-primary fill-current" /> Tutorial
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-3xl bg-[#0a0a0b] border-white/10 text-white rounded-3xl p-4 sm:p-6">
+                <DialogHeader>
+                  <DialogTitle className="text-lg font-bold flex items-center gap-2">
+                    <Play className="w-4 h-4 text-primary fill-current" /> How to Create a 3D Digital Album
+                  </DialogTitle>
+                  <DialogDescription className="text-white/40 text-xs">
+                    Quick walkthrough covering album upload, customization, and client sharing.
+                  </DialogDescription>
+                </DialogHeader>
+                <DemoVideoPlayer videoId="tj3D99ivEjg" autoPlay className="mt-2" />
+              </DialogContent>
+            </Dialog>
             
             {isAdmin && (
               <Link href="/admin">

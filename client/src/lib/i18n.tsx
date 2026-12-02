@@ -40,6 +40,8 @@ const translations = {
     step2Desc: 'Select a Royal theme and cinematic background score.',
     step3Title: 'Share',
     step3Desc: 'Get your custom QR code and wow your clients instantly.',
+    watchWalkthrough: 'Watch Walkthrough',
+    walkthroughSubtitle: 'See step-by-step how to create & share your 3D digital album.',
 
     // Wall of Love
     wallOfLove: 'Wall of',
@@ -149,6 +151,8 @@ const translations = {
     step2Desc: 'एक रॉयल थीम और सिनेमैटिक बैकग्राउंड म्यूजिक चुनें।',
     step3Title: 'शेयर करें',
     step3Desc: 'अपना कस्टम QR कोड पाएं और अपने ग्राहकों को चकित करें।',
+    watchWalkthrough: 'डेमो वीडियो देखें',
+    walkthroughSubtitle: 'कदम-दर-कदम देखें कि अपना 3D डिजिटल एल्बम कैसे बनाएं और शेयर करें।',
 
     // Wall of Love
     wallOfLove: 'प्रेम की',
