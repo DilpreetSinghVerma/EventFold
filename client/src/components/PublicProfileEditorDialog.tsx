@@ -205,9 +205,14 @@ export function PublicProfileEditorDialog({
           <form onSubmit={handleSave} className="space-y-6 pt-2">
             {/* Cover Banner + Avatar */}
             <div className="space-y-3">
-              <Label className="text-[11px] font-bold uppercase tracking-widest text-white/40">
-                Cover Banner &amp; Profile Photo
-              </Label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="text-[11px] font-bold uppercase tracking-widest text-white/40">
+                  Cover Banner &amp; Profile Photo
+                </Label>
+                <span className="text-[11px] text-white/45">
+                  Banner: <strong className="text-white/75">1500 &times; 400 px</strong> (wide) &middot; DP: <strong className="text-white/75">500 &times; 500 px</strong>
+                </span>
+              </div>
               <div className="relative rounded-2xl border border-white/10 overflow-hidden bg-gradient-to-r from-primary/20 via-[#121218] to-[#FF9933]/15 h-32 flex items-center justify-center">
                 {form.studioCoverUrl && (
                   <img
