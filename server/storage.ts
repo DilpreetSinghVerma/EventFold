@@ -123,6 +123,8 @@ export class DatabaseStorage implements IStorage {
       studioYoutube: null,
       studioWebsite: null,
       studioCoverUrl: null,
+      creatorType: null,
+      isDirectoryListed: 1,
     };
     if (!db) return defaults;
     const [row] = await db.select().from(settings).where(eq(settings.userId, userId));
@@ -560,6 +562,8 @@ export class MemStorage implements IStorage {
       studioYoutube: null,
       studioWebsite: null,
       studioCoverUrl: null,
+      creatorType: null,
+      isDirectoryListed: 1,
     };
   }
 

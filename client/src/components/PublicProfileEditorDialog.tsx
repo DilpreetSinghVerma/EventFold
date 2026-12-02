@@ -22,6 +22,10 @@ import {
   Smartphone,
   Sparkles,
   ImagePlus,
+  Camera,
+  Building2,
+  Layers,
+  Search,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
@@ -59,6 +63,8 @@ export function PublicProfileEditorDialog({
     businessLogo: '',
     studioCoverUrl: '',
     studioSlug: '',
+    creatorType: 'studio' as 'photographer' | 'studio' | 'lab',
+    isDirectoryListed: true,
     studioTagline: '',
     studioBio: '',
     studioLocation: '',
@@ -76,11 +82,17 @@ export function PublicProfileEditorDialog({
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
+        const ct =
+          data.creatorType === 'photographer' || data.creatorType === 'lab' || data.creatorType === 'studio'
+            ? data.creatorType
+            : 'studio';
         setForm({
           businessName: data.businessName || '',
           businessLogo: data.businessLogo || '',
           studioCoverUrl: data.studioCoverUrl || '',
           studioSlug: data.studioSlug || data.publicProfileSlug || '',
+          creatorType: ct,
+          isDirectoryListed: data.isDirectoryListed !== 0,
           studioTagline: data.studioTagline || '',
           studioBio: data.studioBio || '',
           studioLocation: data.studioLocation || '',
@@ -149,6 +161,7 @@ export function PublicProfileEditorDialog({
         body: JSON.stringify({
           ...form,
           studioSlug: cleanSlug,
+          isDirectoryListed: form.isDirectoryListed ? 1 : 0,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -158,6 +171,7 @@ export function PublicProfileEditorDialog({
       }
 
       await queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
+      await queryClient.invalidateQueries({ queryKey: ['/api/directory'] });
       toast({
         title: 'Public Profile Updated',
         description: 'Your customized studio page is now live.',
@@ -278,6 +292,38 @@ export function PublicProfileEditorDialog({
                     </Button>
                   )}
                 </div>
+              </div>
+            </div>
+
+            {/* Category Selector for Directory Search */}
+            <div className="space-y-2.5">
+              <Label className="text-[11px] font-bold uppercase tracking-widest text-white/40">
+                Profile Category (For Public Search)
+              </Label>
+              <div className="grid grid-cols-3 gap-2.5">
+                {[
+                  { key: 'studio' as const, label: 'Studio', icon: Building2 },
+                  { key: 'photographer' as const, label: 'Photographer', icon: Camera },
+                  { key: 'lab' as const, label: 'Photo Lab', icon: Layers },
+                ].map((opt) => {
+                  const Icon = opt.icon;
+                  const active = form.creatorType === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, creatorType: opt.key }))}
+                      className={`h-11 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                        active
+                          ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20'
+                          : 'bg-white/5 text-white/60 hover:text-white border-white/10 hover:bg-white/10'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -424,6 +470,25 @@ export function PublicProfileEditorDialog({
                 </div>
               </div>
             </div>
+
+            {/* Public Directory Listing Toggle */}
+            <label className="flex items-start gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer hover:border-emerald-500/30 transition-colors">
+              <input
+                type="checkbox"
+                checked={form.isDirectoryListed}
+                onChange={(e) => setForm((p) => ({ ...p, isDirectoryListed: e.target.checked }))}
+                className="mt-1 h-4 w-4 accent-emerald-500 rounded cursor-pointer"
+              />
+              <div className="space-y-0.5">
+                <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <Search className="w-3.5 h-3.5 text-emerald-400" />
+                  List my profile in the Public Directory (/explore)
+                </span>
+                <p className="text-[11px] text-white/45 leading-relaxed">
+                  Allow couples, photographers, and partner studios to discover your profile by name, city, or category.
+                </p>
+              </div>
+            </label>
 
             {errorMsg && (
               <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-2.5">

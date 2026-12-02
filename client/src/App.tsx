@@ -24,6 +24,7 @@ import AlbumEdit from "@/pages/AlbumEdit";
 import ScrollToTop from "@/components/ScrollToTop";
 import Kiosk from "@/pages/Kiosk";
 import StudioPortfolio from "@/pages/StudioPortfolio";
+import ExploreDirectory from "@/pages/ExploreDirectory";
 
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n";
@@ -122,6 +123,13 @@ function Router() {
 
 
       <Route path="/album/:id" component={Viewer} />
+      <Route path="/explore" component={ExploreDirectory} />
+      <Route path="/directory">
+        <Redirect to="/explore" />
+      </Route>
+      <Route path="/studios">
+        <Redirect to="/explore" />
+      </Route>
       <Route path="/studio/:id" component={StudioPortfolio} />
       <Route path="/album/:id/edit">
         {user ? (user.isVerified === 1 ? <AlbumEdit /> : <Redirect to="/verify" />) : <Redirect to="/login" />}

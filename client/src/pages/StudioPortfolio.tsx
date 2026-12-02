@@ -20,6 +20,11 @@ import {
   Globe,
   Pencil,
   Eye,
+  Camera,
+  Building2,
+  Layers,
+  Search,
+  BadgeCheck,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { PublicProfileEditorDialog } from '@/components/PublicProfileEditorDialog';
@@ -37,6 +42,9 @@ interface PortfolioStudio {
   studioYoutube: string | null;
   studioWebsite: string | null;
   studioCoverUrl: string | null;
+  creatorType?: 'photographer' | 'studio' | 'lab';
+  isDirectoryListed?: number;
+  isVerifiedPartner?: boolean;
   totalViews: number;
 }
 
@@ -162,14 +170,23 @@ export default function StudioPortfolio() {
       <div className="fixed bottom-0 right-0 w-[500px] h-[500px] bg-[#FF9933]/10 rounded-full blur-[130px] pointer-events-none" />
 
       {/* Top Navigation */}
-      <nav className="relative z-20 max-w-5xl w-full mx-auto px-5 md:px-8 pt-6 pb-4 flex items-center justify-between">
-        <Link
-          href={isOwner ? '/dashboard' : '/'}
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-white/50 hover:text-white transition-colors"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-primary" />
-          {isOwner ? 'Back to Dashboard' : 'EventFold Showcase'}
-        </Link>
+      <nav className="relative z-20 max-w-5xl w-full mx-auto px-5 md:px-8 pt-6 pb-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <Link
+            href={isOwner ? '/dashboard' : '/'}
+            className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-white/50 hover:text-white transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-primary" />
+            {isOwner ? 'Back to Dashboard' : 'EventFold Studio'}
+          </Link>
+          <Link
+            href="/explore"
+            className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-white/45 hover:text-white transition-colors"
+          >
+            <Search className="w-3.5 h-3.5 text-emerald-400" />
+            Explore Directory
+          </Link>
+        </div>
         <div className="flex items-center gap-2">
           {isOwner && (
             <Button
@@ -236,6 +253,26 @@ export default function StudioPortfolio() {
                     <h1 className="text-2xl sm:text-4xl font-display font-bold tracking-tight">
                       {studio.businessName}
                     </h1>
+                    {(() => {
+                      const ct = studio.creatorType || 'studio';
+                      const badge =
+                        ct === 'lab'
+                          ? { label: 'Photo Lab', icon: Layers, cls: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' }
+                          : ct === 'photographer'
+                            ? { label: 'Photographer', icon: Camera, cls: 'bg-[#FF9933]/15 border-[#FF9933]/30 text-[#FF9933]' }
+                            : { label: 'Studio', icon: Building2, cls: 'bg-primary/15 border-primary/30 text-purple-300' };
+                      const Icon = badge.icon;
+                      return (
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${badge.cls}`}>
+                          <Icon className="w-3 h-3" /> {badge.label}
+                        </span>
+                      );
+                    })()}
+                    {studio.isVerifiedPartner && (
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-sky-500/10 border border-sky-500/25 text-[10px] font-bold text-sky-300">
+                        <BadgeCheck className="w-3 h-3" /> Verified
+                      </span>
+                    )}
                     {studio.studioLocation && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] text-white/60">
                         <MapPin className="w-3 h-3 text-[#FF9933]" /> {studio.studioLocation}

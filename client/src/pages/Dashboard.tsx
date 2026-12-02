@@ -2,7 +2,7 @@ import { Link } from 'wouter';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, QrCode, Eye, Trash2, LayoutGrid, Calendar, LogOut, Settings as SettingsIcon, Lock, Loader2, Sparkles, User as UserIcon, Crown, Copy, Download, Share2, Check, ShieldAlert, BarChart3, FolderHeart, ChevronDown, Clock, TrendingUp, Building2, AlertTriangle, Gift, Trophy, Star, Flame, Medal, Gem, Zap, X, Play, Globe, ExternalLink, Pencil } from 'lucide-react';
+import { Plus, QrCode, Eye, Trash2, LayoutGrid, Calendar, LogOut, Settings as SettingsIcon, Lock, Loader2, Sparkles, User as UserIcon, Crown, Copy, Download, Share2, Check, ShieldAlert, BarChart3, FolderHeart, ChevronDown, Clock, TrendingUp, Building2, AlertTriangle, Gift, Trophy, Star, Flame, Medal, Gem, Zap, X, Play, Globe, ExternalLink, Pencil, Search } from 'lucide-react';
 
 import { QRCodeSVG } from 'qrcode.react';
 import { Badge } from '@/components/ui/badge';
@@ -1170,6 +1170,12 @@ export default function Dashboard() {
               </DialogContent>
             </Dialog>
 
+            <Link href="/explore">
+              <Button variant="ghost" className="rounded-xl text-white/60 hover:text-white glass border-none shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
+                <Search className="w-3.5 h-3.5 mr-1.5 text-emerald-400" /> Directory
+              </Button>
+            </Link>
+
             {user?.id && (
               <Link href={`/studio/${settings?.publicProfileSlug || user.id}`}>
                 <Button variant="ghost" className="rounded-xl text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
@@ -1463,9 +1469,9 @@ export default function Dashboard() {
             </p>
           </div>
 
-          {dashboardMode === 'personal' && user?.id && (() => {
+          {user?.id && (() => {
             const publicSlug = settings?.publicProfileSlug || user.id;
-            const liveCount = modeFilteredAlbums.filter(a => a.showInPortfolio === 1).length;
+            const liveCount = albums.filter(a => a.showInPortfolio === 1 && a.isLabAlbum !== 1).length;
             return (
               <div className="glass rounded-2xl border border-white/10 p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                 <div className="flex items-center gap-3 min-w-0">

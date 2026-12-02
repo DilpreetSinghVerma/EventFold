@@ -72,6 +72,7 @@ export function Footer({ children }: { children?: React.ReactNode }) {
             <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">Explore</h4>
             <div className="flex flex-col gap-4 text-xs font-bold uppercase tracking-widest text-white/40">
               <Link href="/" className="hover:text-white transition-colors w-fit">Home</Link>
+              <Link href="/explore" className="hover:text-white transition-colors w-fit">Studios &amp; Labs</Link>
               <Link href="/about" className="hover:text-white transition-colors w-fit">Our Story</Link>
               <Link href="/faq" className="hover:text-white transition-colors w-fit">FAQ</Link>
               <Link href="/demos" className="hover:text-white transition-colors w-fit">Demos</Link>

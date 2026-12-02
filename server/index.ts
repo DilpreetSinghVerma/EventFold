@@ -32,6 +32,8 @@ const migrationPromise = (async () => {
     await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_youtube" text;`);
     await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_website" text;`);
     await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "studio_cover_url" text;`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "creator_type" varchar(20);`);
+    await db.execute(sql`ALTER TABLE "settings" ADD COLUMN IF NOT EXISTS "is_directory_listed" integer DEFAULT 1 NOT NULL;`);
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS "settings_studio_slug_unique" ON "settings" ("studio_slug");`);
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS "broadcasts" (

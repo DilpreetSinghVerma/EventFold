@@ -98,6 +98,22 @@ function slugifyStudioName(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+type CreatorType = "photographer" | "studio" | "lab";
+
+function resolveCreatorType(
+  explicitType?: string | null,
+  plan?: string | null,
+  hasLabAlbums?: boolean
+): CreatorType {
+  if (explicitType === "photographer" || explicitType === "studio" || explicitType === "lab") {
+    return explicitType;
+  }
+  if ((plan && plan.startsWith("lab_")) || hasLabAlbums) {
+    return "lab";
+  }
+  return "studio";
+}
+
 function summarizeFilesByAlbum(fileRows: Array<{ albumId: string; filePath: string; fileType: string }>) {
   const statsByAlbum = new Map<string, { coverUrl: string | null; fileCount: number }>();
   for (const f of fileRows) {
@@ -206,11 +222,14 @@ export function registerRoutes(
   app.get("/api/settings", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
-      const userId = (req.user as any).id;
+      const reqUser = req.user as any;
+      const userId = reqUser.id;
       const s = await storage.getSettings(userId);
       const fallbackSlug = slugifyStudioName(s?.businessName || "");
       const publicProfileSlug = s?.studioSlug || (fallbackSlug.length >= 3 ? fallbackSlug : userId);
-      res.json({ ...s, publicProfileSlug });
+      const creatorType = resolveCreatorType(s?.creatorType, reqUser?.plan);
+      const isDirectoryListed = s?.isDirectoryListed ?? 1;
+      res.json({ ...s, creatorType, isDirectoryListed, publicProfileSlug });
     } catch (e) {
       res.status(500).json({ error: "Failed to fetch settings" });
     }
@@ -282,6 +301,8 @@ export function registerRoutes(
         "studioYoutube",
         "studioWebsite",
         "studioCoverUrl",
+        "creatorType",
+        "isDirectoryListed",
       ]);
       if (Object.keys(updates).length === 0) {
         const current = await storage.getSettings(userId);
@@ -346,6 +367,19 @@ export function registerRoutes(
         if (typeof updates[optKey] === "string" && updates[optKey].trim() === "") {
           updates[optKey] = null;
         }
+      }
+
+      if (updates.creatorType !== undefined) {
+        const ct = String(updates.creatorType || "").toLowerCase().trim();
+        if (ct === "photographer" || ct === "studio" || ct === "lab") {
+          updates.creatorType = ct;
+        } else {
+          delete updates.creatorType;
+        }
+      }
+
+      if (updates.isDirectoryListed !== undefined) {
+        updates.isDirectoryListed = updates.isDirectoryListed ? 1 : 0;
       }
 
       await storage.updateSettings(userId, updates);
@@ -1409,6 +1443,8 @@ export function registerRoutes(
       const totalViews = portfolioAlbums.reduce((sum, a) => sum + (a.views || 0), 0);
       const fallbackSlug = slugifyStudioName(studioSettings?.businessName || "");
       const publicSlug = studioSettings?.studioSlug || (fallbackSlug.length >= 3 ? fallbackSlug : studioUser.id);
+      const hasLabAlbums = userAlbums.some((a) => a.isLabAlbum === 1);
+      const creatorType = resolveCreatorType(studioSettings?.creatorType, studioUser.plan, hasLabAlbums);
 
       res.json({
         studio: {
@@ -1424,6 +1460,9 @@ export function registerRoutes(
           studioYoutube: studioSettings?.studioYoutube || null,
           studioWebsite: studioSettings?.studioWebsite || null,
           studioCoverUrl: studioSettings?.studioCoverUrl || null,
+          creatorType,
+          isDirectoryListed: studioSettings?.isDirectoryListed ?? 1,
+          isVerifiedPartner: Boolean(studioUser.isVerified === 1 && studioUser.plan !== "free"),
           totalViews,
         },
         albums: safeAlbums,
@@ -1431,6 +1470,379 @@ export function registerRoutes(
     } catch (e) {
       console.error("Failed to fetch studio portfolio:", e);
       res.status(500).json({ error: "Failed to fetch studio portfolio" });
+    }
+  });
+
+  // Public: Searchable Directory for Photographers, Studios & Photo Labs
+  app.get("/api/directory", async (req, res) => {
+    try {
+      const q = String(req.query.q || "").trim().toLowerCase();
+      const rawType = String(req.query.type || "all").trim().toLowerCase();
+      const typeFilter: "all" | CreatorType =
+        rawType === "photographer" || rawType === "studio" || rawType === "lab" ? rawType : "all";
+      const cityFilter = String(req.query.city || "").trim().toLowerCase();
+      const rawSort = String(req.query.sort || "featured").trim().toLowerCase();
+      const sort =
+        rawSort === "views" || rawSort === "albums" || rawSort === "newest" ? rawSort : "featured";
+      const limit = Math.min(Math.max(parseInt(String(req.query.limit || "36"), 10) || 36, 1), 60);
+      const offset = Math.max(parseInt(String(req.query.offset || "0"), 10) || 0, 0);
+
+      const database = getDb();
+      const now = new Date();
+
+      let verifiedUsers: Array<{
+        id: string;
+        name: string | null;
+        plan: string | null;
+        isVerified: number;
+        subscriptionExpiresAt: Date | null;
+        createdAt: Date;
+      }> = [];
+      const settingsByUser = new Map<string, any>();
+      const publicAlbumsByUser = new Map<string, any[]>();
+      const labUserIds = new Set<string>();
+      let statsByAlbum = new Map<string, { coverUrl: string | null; fileCount: number }>();
+
+      if (database) {
+        const [uRows, sRows, showcasedRows, labRows] = await Promise.all([
+          database
+            .select({
+              id: users.id,
+              name: users.name,
+              plan: users.plan,
+              isVerified: users.isVerified,
+              subscriptionExpiresAt: users.subscriptionExpiresAt,
+              createdAt: users.createdAt,
+            })
+            .from(users)
+            .where(eq(users.isVerified, 1)),
+          database
+            .select({
+              userId: settings.userId,
+              businessName: settings.businessName,
+              businessLogo: settings.businessLogo,
+              contactWhatsApp: settings.contactWhatsApp,
+              studioSlug: settings.studioSlug,
+              studioBio: settings.studioBio,
+              studioTagline: settings.studioTagline,
+              studioLocation: settings.studioLocation,
+              studioInstagram: settings.studioInstagram,
+              studioYoutube: settings.studioYoutube,
+              studioWebsite: settings.studioWebsite,
+              studioCoverUrl: settings.studioCoverUrl,
+              creatorType: settings.creatorType,
+              isDirectoryListed: settings.isDirectoryListed,
+            })
+            .from(settings),
+          database
+            .select({
+              id: albums.id,
+              userId: albums.userId,
+              title: albums.title,
+              category: albums.category,
+              views: albums.views,
+              expiresAt: albums.expiresAt,
+              isLabAlbum: albums.isLabAlbum,
+              createdAt: albums.createdAt,
+            })
+            .from(albums)
+            .where(and(eq(albums.showInPortfolio, 1), ne(albums.isLabAlbum, 1))),
+          database
+            .select({ userId: albums.userId })
+            .from(albums)
+            .where(eq(albums.isLabAlbum, 1)),
+        ]);
+
+        verifiedUsers = uRows;
+        for (const row of sRows) settingsByUser.set(row.userId, row);
+        for (const row of labRows) {
+          if (row.userId) labUserIds.add(row.userId);
+        }
+
+        const typedShowcased = showcasedRows as Array<{
+          id: string;
+          userId: string | null;
+          title: string;
+          category: string;
+          views: number;
+          expiresAt: Date | null;
+          isLabAlbum: number;
+          createdAt: Date;
+        }>;
+        const activePublicAlbums = typedShowcased
+          .filter((a) => a.userId && (!a.expiresAt || new Date(a.expiresAt) > now))
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+        for (const a of activePublicAlbums) {
+          if (!a.userId) continue;
+          const arr = publicAlbumsByUser.get(a.userId) || [];
+          arr.push(a);
+          publicAlbumsByUser.set(a.userId, arr);
+        }
+
+        if (activePublicAlbums.length > 0) {
+          const publicIds = activePublicAlbums.map((a) => a.id);
+          const fileRows = await database
+            .select({
+              albumId: files.albumId,
+              filePath: files.filePath,
+              fileType: files.fileType,
+            })
+            .from(files)
+            .where(inArray(files.albumId, publicIds));
+          statsByAlbum = summarizeFilesByAlbum(fileRows);
+        }
+      } else {
+        const allUsers = await storage.getUsers();
+        verifiedUsers = allUsers.filter((u) => u.isVerified === 1);
+        for (const u of verifiedUsers) {
+          settingsByUser.set(u.id, await storage.getSettings(u.id));
+        }
+        const allAlbums = await storage.getAllAlbums();
+        const activePublicAlbums = allAlbums
+          .filter((a) => {
+            if (a.userId && a.isLabAlbum === 1) labUserIds.add(a.userId);
+            return (
+              a.userId &&
+              a.showInPortfolio === 1 &&
+              a.isLabAlbum !== 1 &&
+              (!a.expiresAt || new Date(a.expiresAt) > now)
+            );
+          })
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+        const fallbackFileRows: Array<{ albumId: string; filePath: string; fileType: string }> = [];
+        for (const a of activePublicAlbums) {
+          if (!a.userId) continue;
+          const arr = publicAlbumsByUser.get(a.userId) || [];
+          arr.push(a);
+          publicAlbumsByUser.set(a.userId, arr);
+          fallbackFileRows.push(...(await storage.getFilesByAlbum(a.id)));
+        }
+        statsByAlbum = summarizeFilesByAlbum(fallbackFileRows);
+      }
+
+      // First pass: collect explicit + fallback slug usage to guarantee collision-free profile links
+      const explicitSlugs = new Set<string>();
+      const fallbackSlugCount = new Map<string, number>();
+
+      for (const s of Array.from(settingsByUser.values())) {
+        if (s?.studioSlug) explicitSlugs.add(String(s.studioSlug).toLowerCase());
+      }
+
+      const rawEntries: any[] = [];
+      for (const u of verifiedUsers) {
+        const s = sanitizeBranding(settingsByUser.get(u.id));
+        if (s?.isDirectoryListed === 0) continue;
+
+        const userPublicAlbums = publicAlbumsByUser.get(u.id) || [];
+        const rawBusinessName = String(s?.businessName || "").trim();
+        const hasCustomName =
+          rawBusinessName.length > 0 && rawBusinessName.toLowerCase() !== "eventfold studio";
+        const hasProfileFields = Boolean(
+          s?.studioBio?.trim() ||
+            s?.studioTagline?.trim() ||
+            s?.studioLocation?.trim() ||
+            s?.studioSlug?.trim() ||
+            s?.studioCoverUrl?.trim() ||
+            s?.studioInstagram?.trim() ||
+            s?.studioYoutube?.trim() ||
+            s?.studioWebsite?.trim()
+        );
+
+        // Exclude blank/unconfigured accounts so public search stays high-signal
+        if (userPublicAlbums.length === 0 && !hasCustomName && !hasProfileFields) {
+          continue;
+        }
+
+        const creatorType = resolveCreatorType(s?.creatorType, u.plan, labUserIds.has(u.id));
+        const fallbackName =
+          u.name?.trim() ||
+          (creatorType === "lab"
+            ? "Photo Printing Lab"
+            : creatorType === "photographer"
+              ? "Wedding Photographer"
+              : "Photography Studio");
+        const businessName = rawBusinessName || fallbackName;
+        const candidateSlug = slugifyStudioName(businessName);
+
+        if (!s?.studioSlug && candidateSlug.length >= 3) {
+          fallbackSlugCount.set(candidateSlug, (fallbackSlugCount.get(candidateSlug) || 0) + 1);
+        }
+
+        const previewCovers = userPublicAlbums
+          .map((a) => statsByAlbum.get(a.id)?.coverUrl)
+          .filter((url): url is string => Boolean(url))
+          .slice(0, 3);
+        const categories = Array.from(
+          new Set(
+            userPublicAlbums
+              .map((a) => String(a.category || "").trim())
+              .filter((c) => c.length > 0 && c.toLowerCase() !== "uncategorized")
+          )
+        ).slice(0, 4);
+
+        const totalViews = userPublicAlbums.reduce((sum, a) => sum + (a.views || 0), 0);
+        const albumCount = userPublicAlbums.length;
+        const isActivePaid =
+          Boolean(u.plan && u.plan !== "free") &&
+          (!u.subscriptionExpiresAt || new Date(u.subscriptionExpiresAt) > now);
+
+        const featureScore =
+          albumCount * 25 +
+          (hasProfileFields ? 18 : 0) +
+          (s?.studioCoverUrl ? 12 : 0) +
+          (s?.businessLogo ? 8 : 0) +
+          (isActivePaid ? 14 : 0) +
+          Math.min(totalViews, 1000) * 0.05;
+
+        const typeKeywords =
+          creatorType === "lab"
+            ? "lab photo lab printing album lab b2b"
+            : creatorType === "photographer"
+              ? "photographer wedding photographer candid photography"
+              : "studio photography studio wedding studio";
+
+        const searchHaystack = [
+          businessName,
+          s?.studioSlug,
+          candidateSlug,
+          s?.studioLocation,
+          s?.studioTagline,
+          s?.studioBio,
+          typeKeywords,
+          ...categories,
+          ...userPublicAlbums.map((a) => a.title),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+
+        rawEntries.push({
+          id: u.id,
+          businessName,
+          businessLogo: s?.businessLogo || null,
+          studioCoverUrl: s?.studioCoverUrl || null,
+          explicitSlug: s?.studioSlug || null,
+          candidateSlug,
+          creatorType,
+          isVerifiedPartner: isActivePaid || albumCount > 0,
+          studioTagline: s?.studioTagline || null,
+          studioBio: s?.studioBio || null,
+          studioLocation: s?.studioLocation || null,
+          contactWhatsApp: s?.contactWhatsApp || null,
+          studioInstagram: s?.studioInstagram || null,
+          studioYoutube: s?.studioYoutube || null,
+          studioWebsite: s?.studioWebsite || null,
+          albumCount,
+          totalViews,
+          previewCovers,
+          categories,
+          createdAt: u.createdAt,
+          featureScore,
+          searchHaystack,
+        });
+      }
+
+      const cityCounts = new Map<string, { name: string; count: number }>();
+      const prepared = rawEntries.map((entry) => {
+        const useCandidate =
+          !entry.explicitSlug &&
+          entry.candidateSlug.length >= 3 &&
+          !explicitSlugs.has(entry.candidateSlug) &&
+          (fallbackSlugCount.get(entry.candidateSlug) || 0) === 1;
+        const studioSlug = entry.explicitSlug || (useCandidate ? entry.candidateSlug : entry.id);
+
+        if (entry.studioLocation) {
+          const cleanLoc = String(entry.studioLocation).trim();
+          const key = cleanLoc.toLowerCase();
+          if (cleanLoc) {
+            const existing = cityCounts.get(key);
+            if (existing) {
+              existing.count += 1;
+            } else {
+              cityCounts.set(key, { name: cleanLoc, count: 1 });
+            }
+          }
+        }
+
+        return {
+          id: entry.id,
+          businessName: entry.businessName,
+          businessLogo: entry.businessLogo,
+          studioCoverUrl: entry.studioCoverUrl,
+          studioSlug,
+          creatorType: entry.creatorType as CreatorType,
+          isVerifiedPartner: entry.isVerifiedPartner,
+          studioTagline: entry.studioTagline,
+          studioBio: entry.studioBio,
+          studioLocation: entry.studioLocation,
+          contactWhatsApp: entry.contactWhatsApp,
+          studioInstagram: entry.studioInstagram,
+          studioYoutube: entry.studioYoutube,
+          studioWebsite: entry.studioWebsite,
+          albumCount: entry.albumCount,
+          totalViews: entry.totalViews,
+          previewCovers: entry.previewCovers,
+          categories: entry.categories,
+          createdAt: entry.createdAt,
+          _score: entry.featureScore,
+          _search: entry.searchHaystack,
+        };
+      });
+
+      const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      const matchingQueryAndCity = prepared.filter((item) => {
+        if (tokens.length > 0 && !tokens.every((token) => item._search.includes(token))) {
+          return false;
+        }
+        if (cityFilter) {
+          const loc = (item.studioLocation || "").toLowerCase();
+          if (!loc.includes(cityFilter)) return false;
+        }
+        return true;
+      });
+
+      const counts = {
+        all: matchingQueryAndCity.length,
+        photographer: matchingQueryAndCity.filter((i) => i.creatorType === "photographer").length,
+        studio: matchingQueryAndCity.filter((i) => i.creatorType === "studio").length,
+        lab: matchingQueryAndCity.filter((i) => i.creatorType === "lab").length,
+      };
+
+      const filtered =
+        typeFilter === "all"
+          ? matchingQueryAndCity
+          : matchingQueryAndCity.filter((i) => i.creatorType === typeFilter);
+
+      filtered.sort((a, b) => {
+        if (sort === "views") {
+          return b.totalViews - a.totalViews || b.albumCount - a.albumCount;
+        }
+        if (sort === "albums") {
+          return b.albumCount - a.albumCount || b.totalViews - a.totalViews;
+        }
+        if (sort === "newest") {
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        }
+        return b._score - a._score || b.totalViews - a.totalViews;
+      });
+
+      const cities = Array.from(cityCounts.values())
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+        .slice(0, 12);
+
+      const items = filtered.slice(offset, offset + limit).map(({ _score, _search, ...pub }) => pub);
+
+      res.json({
+        items,
+        total: filtered.length,
+        counts,
+        cities,
+      });
+    } catch (e) {
+      console.error("Failed to search directory:", e);
+      res.status(500).json({ error: "Failed to search directory" });
     }
   });
 

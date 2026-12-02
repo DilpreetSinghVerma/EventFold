@@ -2,7 +2,7 @@ import { Link, useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { motion } from 'framer-motion';
-import { Sparkles, ImagePlus, Eye, Smartphone, Zap, ArrowRight, LayoutGrid, CheckCircle2, ShoppingCart, ShieldCheck, Upload, Share2, BookOpen, Crown, CreditCard, Rocket, Play, Linkedin, Youtube, Palette, MessageCircle, Star, Quote, Camera } from "lucide-react";
+import { Sparkles, ImagePlus, Eye, Smartphone, Zap, ArrowRight, LayoutGrid, CheckCircle2, ShoppingCart, ShieldCheck, Upload, Share2, BookOpen, Crown, CreditCard, Rocket, Play, Linkedin, Youtube, Palette, MessageCircle, Star, Quote, Camera, Search, Building2, Layers } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n, LanguageToggle } from "@/lib/i18n";
 import weddingCover from '@assets/generated_images/wedding_album_cover_art.png';
@@ -25,6 +25,7 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const [pricingTab, setPricingTab] = useState<'studio' | 'lab'>('studio');
   const [promoCode, setPromoCode] = useState('');
+  const [directoryQuery, setDirectoryQuery] = useState('');
 
   useEffect(() => {
     document.title = "EventFold Studio | Elite 3D Digital Albums for Photographers";
@@ -143,8 +144,11 @@ export default function Home() {
 
         </div>
 
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-6 md:gap-8">
           <LanguageToggle className="hidden md:flex" />
+          <Link href="/explore" className="text-sm font-medium text-white/70 hover:text-white transition-colors inline-flex items-center gap-1.5">
+            <Search className="w-3.5 h-3.5 text-emerald-400" /> Find Creators
+          </Link>
           <a href="#pricing" className="text-sm font-medium text-white/50 hover:text-white transition-colors cursor-pointer hidden md:block">
             {t('pricing')}
           </a>
@@ -253,6 +257,72 @@ export default function Home() {
               </div>
             </div>
           </div>
+
+          {/* Searchable Creators & Labs Directory Banner */}
+          <section className="max-w-7xl mx-auto px-4 md:px-8 py-8">
+            <div className="glass rounded-[2.5rem] border border-white/10 p-6 sm:p-10 bg-gradient-to-br from-primary/10 via-[#07070c] to-emerald-500/10 relative overflow-hidden">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+                <div className="space-y-3 max-w-xl">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 text-[10px] font-black uppercase tracking-[0.2em]">
+                    <Search className="w-3 h-3" /> Creators &amp; Labs Network
+                  </div>
+                  <h2 className="text-2xl sm:text-4xl font-display font-bold tracking-tight">
+                    Find Photographers, Studios &amp; Labs Near You
+                  </h2>
+                  <p className="text-sm text-white/55 leading-relaxed">
+                    Browse verified wedding photographers, studios, and 3D album printing labs by name or city — preview their live albums and message directly on WhatsApp.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <Link href="/explore?type=photographer">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FF9933]/15 hover:bg-[#FF9933]/25 border border-[#FF9933]/30 text-xs font-bold text-[#FF9933] cursor-pointer transition-colors">
+                        <Camera className="w-3.5 h-3.5" /> Photographers
+                      </span>
+                    </Link>
+                    <Link href="/explore?type=studio">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/30 text-xs font-bold text-purple-300 cursor-pointer transition-colors">
+                        <Building2 className="w-3.5 h-3.5" /> Studios
+                      </span>
+                    </Link>
+                    <Link href="/explore?type=lab">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-bold text-emerald-300 cursor-pointer transition-colors">
+                        <Layers className="w-3.5 h-3.5" /> Photo Labs
+                      </span>
+                    </Link>
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = directoryQuery.trim();
+                    setLocation(trimmed ? `/explore?q=${encodeURIComponent(trimmed)}` : '/explore');
+                  }}
+                  className="w-full lg:max-w-md space-y-3"
+                >
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-white/35 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Input
+                        value={directoryQuery}
+                        onChange={(e) => setDirectoryQuery(e.target.value)}
+                        placeholder="City, studio, photographer, or lab..."
+                        className="h-12 pl-10 rounded-xl bg-black/60 border-white/15 text-sm text-white placeholder:text-white/35"
+                      />
+                    </div>
+                    <Button type="submit" className="h-12 px-6 rounded-xl bg-primary hover:bg-primary/90 font-bold text-xs shrink-0 gap-1.5">
+                      Search <ArrowRight className="w-4 h-4" />
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-white/40">
+                    Want your brand listed? Create a free account and customize your{' '}
+                    <Link href={user ? '/dashboard' : '/login'} className="text-emerald-400 hover:underline font-semibold">
+                      Public Profile
+                    </Link>.
+                  </p>
+                </form>
+              </div>
+            </div>
+          </section>
 
           {/* How it Works Section */}
           <section className="py-24 relative overflow-hidden">
