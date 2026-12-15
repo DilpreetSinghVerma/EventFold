@@ -2,7 +2,7 @@ import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect } from 'react';
-import { ArrowLeft, Plus, Minus, HelpCircle, Sparkles, Smartphone, ShieldCheck, Zap, Heart, CreditCard, Share2, Linkedin, Youtube } from "lucide-react";
+import { ArrowLeft, Plus, Minus, HelpCircle, Sparkles, Smartphone, ShieldCheck, Zap, Heart, CreditCard, Share2, Camera, Clock, Globe } from "lucide-react";
 import { Footer } from '@/components/Footer';
 import { useAuth } from "@/lib/auth";
 
@@ -29,7 +29,7 @@ const faqs = [
   },
   {
     question: "Can I use my own brand logo?",
-    answer: "Absolutely! Our Elite Studio and Elite Labs plans allow you to upload your own professional logo, which will then appear on the viewer for all your albums, ensuring your brand stays front and center.",
+    answer: "Absolutely! Our Studio (Pro Monthly & Elite Yearly) and Lab plans allow you to upload your own professional logo, which appears on the viewer for your albums and studio profile, ensuring your brand stays front and center.",
     icon: <Smartphone className="w-5 h-5" />
   },
   {
@@ -39,12 +39,12 @@ const faqs = [
   },
   {
     question: "What are the pricing models?",
-    answer: "We offer a flexible pay-as-you-go model at ₹99 per album credit, a Photographer Monthly plan at ₹199, and a Photographer Yearly plan at ₹899. For print labs and B2B creators, we offer premium Lab subscription plans: Lab Monthly (₹960/mo with 50 credits), Lab Half-Yearly (₹4,800/6-mo with 300 credits), and Lab Yearly (₹9,600/yr with 600 credits). All paid albums include lifetime hosting.",
+    answer: "We offer a flexible pay-as-you-go model at ₹99 per single album credit, a Studio Monthly (Pro) plan at ₹199/mo, and a Studio Yearly (Elite) plan at ₹899/yr. For print labs and B2B creators, we offer premium Lab subscription plans starting at ₹960/mo: Lab Monthly (₹960/mo with 50 credits), Lab Half-Yearly (₹4,800/6-mo with 300 credits), and Lab Yearly (₹9,600/yr with 600 credits). All paid albums include lifetime hosting.",
     icon: <CreditCard className="w-5 h-5" />
   },
   {
     question: "What is the difference between Photographer (Studio) plans and Lab Owner plans?",
-    answer: "Photographer plans (Elite Studio at ₹199/mo and Elite Labs at ₹899/yr) are designed for individual creators who publish up to 3 albums per day under their own studio branding. Lab Owner plans (starting at ₹960/mo) are built for print labs and high-volume creators who need to generate bulk digital albums with client-specific branding (custom studio names, logos, and WhatsApp contact lines per client album) and require no daily creation limits.",
+    answer: "Photographer / Studio plans (Pro Monthly at ₹199/mo and Elite Yearly at ₹899/yr) are designed for individual creators who publish up to 3 albums per day under their own studio branding, plus unlimited Photo Selection events. Lab Owner plans (starting at ₹960/mo) are built for print labs and high-volume creators who need to generate bulk digital albums with client-specific branding (custom studio names, logos, and WhatsApp contact lines per client album) with no daily creation limits.",
     icon: <Sparkles className="w-5 h-5" />
   },
   {
@@ -56,6 +56,26 @@ const faqs = [
     question: "Can I transfer a personal album to my Lab dashboard?",
     answer: "Yes! If you have a Lab subscription plan, you can explicitly transfer any personal album from 'My Collections' to your 'Lab Owner Suite' dashboard. This consumes exactly 1 Lab credit. The album ID remains completely identical, meaning your existing QR codes and sharing links will never break and will continue to work seamlessly for your clients.",
     icon: <Share2 className="w-5 h-5" />
+  },
+  {
+    question: "How does Photo Selection Studio (/selection) work without pendrives?",
+    answer: "Upload your event folder directly in Photo Selection Studio (/selection). Our browser-based engine applies 95% compression on your device while preserving exact original filenames. Clients receive a fast, mobile-friendly gallery with tap and pinch-to-zoom plus a bottom Select button. Once they finalize, you download a 1-click Windows (.bat) or Mac (.command) script that safely copies their selected JPG and RAW files into a Selected/ folder on your computer without touching your originals.",
+    icon: <Camera className="w-5 h-5" />
+  },
+  {
+    question: "Is Photo Selection included in my free trial or subscription?",
+    answer: "Yes! Free accounts get 1 trial selection event (up to 100 photos) to experience the full workflow. Any active Studio Monthly (₹199/mo), Studio Yearly (₹899/yr), or Lab plan unlocks unlimited selection events with up to 3,000 photos per event.",
+    icon: <CreditCard className="w-5 h-5" />
+  },
+  {
+    question: "How long do clients have to select photos, and how long is the sorter script available?",
+    answer: "Clients have 7 days to review and finalize their photo picks. Once they finalize, you receive an instant email alert and a 7-day download window to grab the 1-click Windows/Mac sorter script.",
+    icon: <Clock className="w-5 h-5" />
+  },
+  {
+    question: "How do Public Studio Profiles and the /explore directory work?",
+    answer: "Studios and Photo Labs can customize their /studio/<name> page with their branding, portfolio, and contact info. Profiles are private by default—simply toggle \"Public Profile\" ON from your Dashboard or Settings to appear on /explore and receive direct, zero-commission WhatsApp inquiries from potential clients.",
+    icon: <Globe className="w-5 h-5" />
   }
 ];
 

@@ -73,6 +73,7 @@ export function Footer({ children }: { children?: React.ReactNode }) {
             <div className="flex flex-col gap-4 text-xs font-bold uppercase tracking-widest text-white/40">
               <Link href="/" className="hover:text-white transition-colors w-fit">Home</Link>
               <Link href="/explore" className="hover:text-white transition-colors w-fit">Studios &amp; Labs</Link>
+              <Link href="/selection" className="hover:text-white transition-colors w-fit">Photo Selection</Link>
               <Link href="/about" className="hover:text-white transition-colors w-fit">Our Story</Link>
               <Link href="/faq" className="hover:text-white transition-colors w-fit">FAQ</Link>
               <Link href="/demos" className="hover:text-white transition-colors w-fit">Demos</Link>
@@ -88,6 +89,7 @@ export function Footer({ children }: { children?: React.ReactNode }) {
             <div className="flex flex-col gap-4 text-xs font-bold uppercase tracking-widest text-white/40">
               <Link href="/terms" className="hover:text-white transition-colors w-fit">Terms of Service</Link>
               <Link href="/privacy" className="hover:text-white transition-colors w-fit">Privacy Policy</Link>
+              <Link href="/terms#refunds" className="hover:text-white transition-colors w-fit">Refund Policy</Link>
             </div>
           </div>
         </div>

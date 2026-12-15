@@ -37,7 +37,7 @@ export default function Terms() {
                         <p className="text-white/60 leading-relaxed">
                             Welcome to EventFold Studio. By using our services, you agree to comply with and be bound by the following terms and conditions of use. Please read these terms carefully.
                         </p>
-                        <p className="text-xs text-white/30 italic">Last Updated: March 20, 2026</p>
+                        <p className="text-xs text-white/30 italic">Last Updated: December 2026 (Effective December 2026)</p>
                     </section>
 
                     <div className="space-y-8 prose prose-invert max-w-none">
@@ -69,7 +69,49 @@ export default function Terms() {
 
                         <div className="space-y-4">
                             <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                                <span className="text-primary text-sm font-mono">03.</span> Content Ownership
+                                <span className="text-primary text-sm font-mono">03.</span> Photo Selection Studio
+                            </h3>
+                            <p className="text-white/50 leading-relaxed text-sm">
+                                EventFold Studio provides a Photo Selection workflow for photographers and studios to share compressed image previews with clients for culling and album finalization.
+                            </p>
+                            <ul className="text-white/50 space-y-2 text-sm list-disc pl-5">
+                                <li><strong className="text-white/80">Free Trial:</strong> New accounts receive 1 free trial selection event supporting up to 100 photos.</li>
+                                <li><strong className="text-white/80">Active Plans:</strong> Active monthly and yearly plans include unlimited selection events with up to 3,000 photos per event.</li>
+                                <li><strong className="text-white/80">Retention &amp; Auto-Deletion:</strong> Each selection event includes a 7-day client selection window, followed by a 7-day post-finalization script window for downloading and running selection scripts. After this window expires, temporary compressed previews are automatically and permanently deleted from storage.</li>
+                            </ul>
+                        </div>
+
+                        <div className="space-y-4">
+                            <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                                <span className="text-primary text-sm font-mono">04.</span> Public Studio Profiles &amp; Explore Directory
+                            </h3>
+                            <p className="text-white/50 leading-relaxed text-sm">
+                                Studios may optionally list their brand in the public <code className="text-white/70">/explore</code> directory.
+                            </p>
+                            <ul className="text-white/50 space-y-2 text-sm list-disc pl-5">
+                                <li><strong className="text-white/80">Opt-In Visibility:</strong> Studio profiles are private by default and are only published to the <code className="text-white/70">/explore</code> directory when you explicitly enable the Public Profile switch in your dashboard.</li>
+                                <li><strong className="text-white/80">Studio Responsibility:</strong> Studio owners are solely responsible for the accuracy, licensing, and legality of all portfolio images, business details, and direct client or WhatsApp lead interactions.</li>
+                                <li><strong className="text-white/80">Zero Commission:</strong> EventFold Studio charges 0% platform commission on inquiries, bookings, or leads generated through your public profile.</li>
+                            </ul>
+                        </div>
+
+                        <div id="refunds" className="space-y-4 scroll-mt-24">
+                            <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                                <span className="text-primary text-sm font-mono">05.</span> Refund &amp; Cancellation Policy
+                            </h3>
+                            <p className="text-white/50 leading-relaxed text-sm">
+                                All digital credits and subscription plans purchased via Razorpay are subject to the following terms:
+                            </p>
+                            <ul className="text-white/50 space-y-2 text-sm list-disc pl-5">
+                                <li><strong className="text-white/80">Non-Refundable Once Used or Activated:</strong> Digital album credits and recurring or fixed-term subscriptions are non-refundable once any credit has been consumed or a subscription period has been activated.</li>
+                                <li><strong className="text-white/80">Subscription Cancellation:</strong> You may cancel your subscription at any time to prevent future billing renewals; access continues until the end of the current paid billing cycle without partial-period refunds.</li>
+                                <li><strong className="text-white/80">Duplicate or Failed Technical Charges:</strong> If you experience a duplicate payment, accidental double debit, or failed transaction where funds were deducted without credit/plan activation, contact us at <a href="mailto:eventfoldstudio@gmail.com" className="text-primary hover:underline">eventfoldstudio@gmail.com</a> with your Razorpay payment ID. Verified technical or duplicate charges are refunded to the original payment method within 5–7 business days.</li>
+                            </ul>
+                        </div>
+
+                        <div className="space-y-4">
+                            <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                                <span className="text-primary text-sm font-mono">06.</span> Content Ownership
                             </h3>
                             <p className="text-white/50 leading-relaxed text-sm">
                                 You (the Studio) retain all intellectual property rights to the photographs and media you upload. EventFold Studio does not claim ownership over your content. You grant us a limited license to host and transform your media for the sole purpose of providing the 3D viewer service.
@@ -78,7 +120,7 @@ export default function Terms() {
 
                         <div className="space-y-4">
                             <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                                <span className="text-primary text-sm font-mono">04.</span> Acceptable Use
+                                <span className="text-primary text-sm font-mono">07.</span> Acceptable Use
                             </h3>
                             <p className="text-white/50 leading-relaxed text-sm">
                                 You agree not to upload content that is illegal, harmful, threatening, abusive, or otherwise objectionable. We reserve the right to remove any content or terminate accounts that violate these terms.
@@ -87,7 +129,7 @@ export default function Terms() {
 
                         <div className="space-y-4">
                             <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                                <span className="text-primary text-sm font-mono">05.</span> Limitation of Liability
+                                <span className="text-primary text-sm font-mono">08.</span> Limitation of Liability
                             </h3>
                             <p className="text-white/50 leading-relaxed text-sm italic">
                                 EventFold Studio is provided "as is" without warranty of any kind. In no event shall we be liable for any damages arising out of the use or inability to use our services.

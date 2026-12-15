@@ -37,7 +37,7 @@ export default function Privacy() {
                         <p className="text-white/60 leading-relaxed">
                             Your privacy is paramount. This policy outlines how EventFold Studio collects, uses, and protects your information and the information of your clients.
                         </p>
-                        <p className="text-xs text-white/30 italic">Last Updated: March 20, 2026</p>
+                        <p className="text-xs text-white/30 italic">Last Updated: December 2026 (Effective December 2026)</p>
                     </section>
 
                     <div className="space-y-8 prose prose-invert max-w-none">
@@ -53,20 +53,31 @@ export default function Privacy() {
 
                         <div className="space-y-4">
                             <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                                <span className="text-primary text-sm font-mono tracking-widest uppercase">Usage of Media</span>
+                                <span className="text-primary text-sm font-mono tracking-widest uppercase">Usage of Media &amp; Photo Selection Previews</span>
                             </h3>
                             <p className="text-white/50 leading-relaxed text-sm">
-                                Photographs uploaded to EventFold Studio are used exclusively for displaying your digital albums in the 3D viewer. 
-                                We optimize these images using Cloudinary for performance and web delivery. We do not sell, rent, or trade your photographs or your clients' photographs to third parties.
+                                Photographs uploaded to EventFold Studio are used exclusively for displaying your digital albums in the 3D viewer and powering your Photo Selection Studio galleries. 
+                                For Photo Selection events, temporary compressed previews are generated for fast client proofing during the 7-day client selection window and the subsequent 7-day post-finalization script window, after which these temporary compressed previews are automatically deleted. We do not sell, rent, or trade your photographs or your clients' photographs to third parties.
                             </p>
                         </div>
 
                         <div className="space-y-4">
                             <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                                <span className="text-primary text-sm font-mono tracking-widest uppercase">Data Storage</span>
+                                <span className="text-primary text-sm font-mono tracking-widest uppercase">Public Studio Profile &amp; Directory</span>
                             </h3>
                             <p className="text-white/50 leading-relaxed text-sm">
-                                We utilize secure cloud storage via Neon and Cloudinary. 
+                                Your studio profile is private by default and is never listed publicly unless you explicitly toggle the Public Profile switch ON in your dashboard. 
+                                When opted in, your chosen studio name, bio, portfolio images, location, and WhatsApp contact link become publicly visible in the <code className="text-white/70">/explore</code> directory so prospective clients can contact you directly.
+                            </p>
+                        </div>
+
+                        <div className="space-y-4">
+                            <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                                <span className="text-primary text-sm font-mono tracking-widest uppercase">Data Storage &amp; Instant Alerts</span>
+                            </h3>
+                            <p className="text-white/50 leading-relaxed text-sm">
+                                We utilize secure cloud infrastructure via Cloudflare R2 for media and temporary preview object storage and Neon PostgreSQL for structured application data. 
+                                When a client completes and finalizes a Photo Selection event, EventFold Studio sends an instant finalize email alert to the studio owner's registered email address. 
                                 We follow industry best practices to protect your data from unauthorized access or disclosure.
                             </p>
                         </div>
