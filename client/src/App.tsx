@@ -25,6 +25,8 @@ import ScrollToTop from "@/components/ScrollToTop";
 import Kiosk from "@/pages/Kiosk";
 import StudioPortfolio from "@/pages/StudioPortfolio";
 import ExploreDirectory from "@/pages/ExploreDirectory";
+import SelectionDashboard from "@/pages/SelectionDashboard";
+import ClientSelection from "@/pages/ClientSelection";
 
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { I18nProvider } from "@/lib/i18n";
@@ -111,6 +113,10 @@ function Router() {
       <Route path="/create">
         {user ? (user.isVerified === 1 ? <CreateAlbum /> : <Redirect to="/verify" />) : <Redirect to="/login" />}
       </Route>
+      <Route path="/selection">
+        {user ? (user.isVerified === 1 ? <SelectionDashboard /> : <Redirect to="/verify" />) : <Redirect to="/login" />}
+      </Route>
+      <Route path="/select/:id" component={ClientSelection} />
       <Route path="/settings">
         {user ? (user.isVerified === 1 ? <Settings /> : <Redirect to="/verify" />) : <Redirect to="/login" />}
       </Route>

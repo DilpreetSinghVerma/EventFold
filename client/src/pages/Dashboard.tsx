@@ -1207,6 +1207,12 @@ export default function Dashboard() {
               </DialogContent>
             </Dialog>
 
+            <Link href="/selection">
+              <Button variant="ghost" className="rounded-xl text-purple-300 hover:text-white bg-primary/15 border border-primary/30 hover:bg-primary/25 shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
+                <FolderHeart className="w-3.5 h-3.5 mr-1.5 text-primary" /> Photo Selection
+              </Button>
+            </Link>
+
             <Link href="/explore">
               <Button variant="ghost" className="rounded-xl text-white/60 hover:text-white glass border-none shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
                 <Search className="w-3.5 h-3.5 mr-1.5 text-emerald-400" /> Directory

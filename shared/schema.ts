@@ -165,6 +165,33 @@ export const payments = pgTable("payments", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const selectionProjects = pgTable("selection_projects", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: 'cascade' }),
+  title: text("title").notNull(),
+  clientName: text("client_name"),
+  clientWhatsApp: text("client_whatsapp"),
+  pinCode: text("pin_code"),
+  maxSelections: integer("max_selections"),
+  status: varchar("status", { length: 20 }).notNull().default('active'), // 'active' | 'finalized'
+  finalizedAt: timestamp("finalized_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const selectionPhotos = pgTable("selection_photos", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  projectId: varchar("project_id").notNull().references(() => selectionProjects.id, { onDelete: 'cascade' }),
+  folderName: text("folder_name").notNull().default('All Photos'),
+  originalFilename: text("original_filename").notNull(),
+  filePath: text("file_path").notNull(),
+  isSelected: integer("is_selected").notNull().default(0), // 0: unselected, 1: selected
+  clientNote: text("client_note"),
+  orderIndex: integer("order_index").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => ({
+  projectFolderIdx: index("selection_project_folder_idx").on(t.projectId, t.folderName),
+}));
+
 export const insertAlbumSchema = createInsertSchema(albums).omit({
   id: true,
   createdAt: true,
@@ -195,5 +222,7 @@ export type Referral = typeof referrals.$inferSelect;
 export type InsertReferral = z.infer<typeof insertReferralSchema>;
 export type Exhibition = typeof exhibitions.$inferSelect;
 export type KioskLead = typeof kioskLeads.$inferSelect;
+export type SelectionProject = typeof selectionProjects.$inferSelect;
+export type SelectionPhoto = typeof selectionPhotos.$inferSelect;
 export type PromoCode = typeof promoCodes.$inferSelect;
 export type Payment = typeof payments.$inferSelect;

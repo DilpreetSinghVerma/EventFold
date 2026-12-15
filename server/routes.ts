@@ -6,7 +6,7 @@ import { storage } from "./storage";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { insertAlbumSchema, insertFileSchema, users, albums, files, settings, broadcasts, referrals, payments } from "../shared/schema";
+import { insertAlbumSchema, insertFileSchema, users, albums, files, settings, broadcasts, referrals, payments, selectionProjects, selectionPhotos } from "../shared/schema";
 import { ZodError } from "zod";
 import Stripe from "stripe";
 import Razorpay from "razorpay";
@@ -3276,4 +3276,732 @@ export function registerRoutes(
     }
   });
 
+  // ══════════════════════════════════════════════════════════════════════════
+  // PHOTO SELECTION & ORIGINAL FILE SORTER SCRIPT APIs
+  // ══════════════════════════════════════════════════════════════════════════
+
+  const sanitizeScriptPathSegment = (value: string): string =>
+    String(value || "")
+      .replace(/["%&|<>^!\r\n`$;]/g, "")
+      .replace(/[\\/]+/g, "")
+      .trim();
+
+  const RAW_EXTENSIONS = ["CR2", "CR3", "NEF", "ARW", "DNG", "RAF", "ORF", "RW2"];
+
+  // Photographer: List my selection projects with counts
+  app.get("/api/selection/projects", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const userId = (req.user as any).id;
+      const database = getDb();
+      if (!database) return res.json([]);
+
+      const projects = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.userId, userId))
+        .orderBy(desc(selectionProjects.createdAt));
+
+      if (projects.length === 0) return res.json([]);
+
+      const projectIds = projects.map((p: any) => p.id);
+      const photoRows = await database
+        .select({
+          projectId: selectionPhotos.projectId,
+          folderName: selectionPhotos.folderName,
+          filePath: selectionPhotos.filePath,
+          isSelected: selectionPhotos.isSelected,
+        })
+        .from(selectionPhotos)
+        .where(inArray(selectionPhotos.projectId, projectIds));
+
+      const statsMap = new Map<
+        string,
+        { totalPhotos: number; selectedCount: number; folders: Set<string>; previewUrl: string | null }
+      >();
+
+      for (const row of photoRows) {
+        let entry = statsMap.get(row.projectId);
+        if (!entry) {
+          entry = { totalPhotos: 0, selectedCount: 0, folders: new Set(), previewUrl: null };
+          statsMap.set(row.projectId, entry);
+        }
+        entry.totalPhotos++;
+        if (row.isSelected === 1) entry.selectedCount++;
+        if (row.folderName) entry.folders.add(row.folderName);
+        if (!entry.previewUrl && row.filePath) entry.previewUrl = row.filePath;
+      }
+
+      const enriched = projects.map((p: any) => {
+        const s = statsMap.get(p.id);
+        return {
+          ...p,
+          totalPhotos: s?.totalPhotos || 0,
+          selectedCount: s?.selectedCount || 0,
+          folderCount: s?.folders.size || 0,
+          previewUrl: s?.previewUrl || null,
+        };
+      });
+
+      res.json(enriched);
+    } catch (e: any) {
+      console.error("Failed to fetch selection projects:", e);
+      res.status(500).json({ error: "Failed to fetch selection projects" });
+    }
+  });
+
+  // Photographer: Create a new selection project
+  app.post("/api/selection/projects", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const userId = (req.user as any).id;
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ error: "User not found" });
+
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const isAdmin = isAdminUser(user);
+      const isSubscribed =
+        user.plan !== "free" &&
+        user.subscriptionExpiresAt &&
+        new Date(user.subscriptionExpiresAt) > new Date();
+
+      if (!isAdmin && !isSubscribed) {
+        const existing = await database
+          .select({ id: selectionProjects.id })
+          .from(selectionProjects)
+          .where(eq(selectionProjects.userId, userId));
+        if (existing.length >= 2) {
+          return res.status(403).json({
+            error: "Free tier limit reached",
+            message:
+              "Free accounts can host up to 2 Photo Selection projects. Upgrade to Studio or Lab plan for unlimited selection projects!",
+          });
+        }
+      }
+
+      const title = String(req.body?.title || "").trim();
+      if (title.length < 2) {
+        return res.status(400).json({ error: "Project title is required." });
+      }
+
+      const maxSelectionsRaw = req.body?.maxSelections ? parseInt(String(req.body.maxSelections), 10) : null;
+      const maxSelections = maxSelectionsRaw && maxSelectionsRaw > 0 ? maxSelectionsRaw : null;
+
+      const [created] = await database
+        .insert(selectionProjects)
+        .values({
+          userId,
+          title,
+          clientName: req.body?.clientName ? String(req.body.clientName).trim() : null,
+          clientWhatsApp: req.body?.clientWhatsApp ? String(req.body.clientWhatsApp).trim() : null,
+          pinCode: req.body?.pinCode ? String(req.body.pinCode).trim() : null,
+          maxSelections,
+          status: "active",
+        })
+        .returning();
+
+      res.json(created);
+    } catch (e: any) {
+      console.error("Failed to create selection project:", e);
+      res.status(500).json({ error: "Failed to create selection project" });
+    }
+  });
+
+  // Photographer: Get single selection project with all photos
+  app.get("/api/selection/projects/:id", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const user = req.user as any;
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [project] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!project) return res.status(404).json({ error: "Selection project not found" });
+      if (project.userId !== user.id && !isAdminUser(user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
+      const photos = await database
+        .select()
+        .from(selectionPhotos)
+        .where(eq(selectionPhotos.projectId, project.id))
+        .orderBy(asc(selectionPhotos.folderName), asc(selectionPhotos.orderIndex), asc(selectionPhotos.createdAt));
+
+      res.json({ project, photos });
+    } catch (e: any) {
+      console.error("Failed to load selection project:", e);
+      res.status(500).json({ error: "Failed to load selection project" });
+    }
+  });
+
+  // Photographer: Update selection project (unlock/finalize/edit metadata)
+  app.patch("/api/selection/projects/:id", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const user = req.user as any;
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [existing] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!existing) return res.status(404).json({ error: "Selection project not found" });
+      if (existing.userId !== user.id && !isAdminUser(user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
+      const updates: Record<string, any> = {};
+      if (req.body?.title !== undefined) updates.title = String(req.body.title).trim() || existing.title;
+      if (req.body?.clientName !== undefined) {
+        updates.clientName = String(req.body.clientName || "").trim() || null;
+      }
+      if (req.body?.clientWhatsApp !== undefined) {
+        updates.clientWhatsApp = String(req.body.clientWhatsApp || "").trim() || null;
+      }
+      if (req.body?.pinCode !== undefined) {
+        updates.pinCode = String(req.body.pinCode || "").trim() || null;
+      }
+      if (req.body?.maxSelections !== undefined) {
+        const val = parseInt(String(req.body.maxSelections), 10);
+        updates.maxSelections = val > 0 ? val : null;
+      }
+      if (req.body?.status === "active" || req.body?.status === "finalized") {
+        updates.status = req.body.status;
+        updates.finalizedAt = req.body.status === "finalized" ? new Date() : null;
+      }
+
+      const [updated] = await database
+        .update(selectionProjects)
+        .set(updates)
+        .where(eq(selectionProjects.id, existing.id))
+        .returning();
+
+      res.json(updated);
+    } catch (e: any) {
+      console.error("Failed to update selection project:", e);
+      res.status(500).json({ error: "Failed to update selection project" });
+    }
+  });
+
+  // Photographer: Delete selection project
+  app.delete("/api/selection/projects/:id", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const user = req.user as any;
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [existing] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!existing) return res.status(404).json({ error: "Selection project not found" });
+      if (existing.userId !== user.id && !isAdminUser(user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
+      await database.delete(selectionProjects).where(eq(selectionProjects.id, existing.id));
+      res.json({ success: true });
+    } catch (e: any) {
+      console.error("Failed to delete selection project:", e);
+      res.status(500).json({ error: "Failed to delete selection project" });
+    }
+  });
+
+  // Photographer: Bulk add compressed selection photos
+  app.post("/api/selection/projects/:id/photos", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const reqUser = req.user as any;
+      const user = await storage.getUser(reqUser.id);
+      if (!user) return res.status(404).json({ error: "User not found" });
+
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [project] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!project) return res.status(404).json({ error: "Selection project not found" });
+      if (project.userId !== user.id && !isAdminUser(user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
+      const incoming = req.body?.photos;
+      if (!Array.isArray(incoming) || incoming.length === 0) {
+        return res.status(400).json({ error: "photos array is required" });
+      }
+      if (incoming.length > 200) {
+        return res.status(400).json({ error: "Upload at most 200 photos per batch" });
+      }
+
+      const isAdmin = isAdminUser(user);
+      const isSubscribed =
+        user.plan !== "free" &&
+        user.subscriptionExpiresAt &&
+        new Date(user.subscriptionExpiresAt) > new Date();
+      const maxPhotosPerProject = isAdmin || isSubscribed ? 3000 : 300;
+
+      const existingPhotos = await database
+        .select({ id: selectionPhotos.id })
+        .from(selectionPhotos)
+        .where(eq(selectionPhotos.projectId, project.id));
+
+      if (existingPhotos.length + incoming.length > maxPhotosPerProject) {
+        return res.status(403).json({
+          error: "Photo limit reached",
+          message: `This project allows up to ${maxPhotosPerProject} photos on your current plan.`,
+        });
+      }
+
+      const rowsToInsert = incoming.map((item: any, idx: number) => ({
+        projectId: project.id,
+        folderName: String(item.folderName || "All Photos").trim() || "All Photos",
+        originalFilename: String(item.originalFilename || `photo_${idx + 1}.jpg`).trim(),
+        filePath: String(item.filePath || ""),
+        isSelected: 0,
+        orderIndex: Number.isFinite(item.orderIndex) ? Number(item.orderIndex) : existingPhotos.length + idx,
+      }));
+
+      const inserted = await database.insert(selectionPhotos).values(rowsToInsert).returning();
+      res.json({ insertedCount: inserted.length, photos: inserted });
+    } catch (e: any) {
+      console.error("Failed to save selection photos:", e);
+      res.status(500).json({ error: "Failed to save selection photos" });
+    }
+  });
+
+  // Photographer: Delete a single photo from selection project
+  app.delete("/api/selection/projects/:id/photos/:photoId", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const user = req.user as any;
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [project] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!project) return res.status(404).json({ error: "Project not found" });
+      if (project.userId !== user.id && !isAdminUser(user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
+      await database
+        .delete(selectionPhotos)
+        .where(and(eq(selectionPhotos.id, req.params.photoId), eq(selectionPhotos.projectId, project.id)));
+      res.json({ success: true });
+    } catch (e: any) {
+      res.status(500).json({ error: "Failed to delete photo" });
+    }
+  });
+
+  // Photographer: Download Original Photo Sorter Script (.bat / .command / .txt)
+  app.get("/api/selection/projects/:id/script", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const user = req.user as any;
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [project] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!project) return res.status(404).json({ error: "Project not found" });
+      if (project.userId !== user.id && !isAdminUser(user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
+      const format = String(req.query.format || "bat").toLowerCase();
+      const includeRaw = String(req.query.includeRaw ?? "1") !== "0";
+
+      const allPhotos = await database
+        .select()
+        .from(selectionPhotos)
+        .where(eq(selectionPhotos.projectId, project.id))
+        .orderBy(asc(selectionPhotos.folderName), asc(selectionPhotos.orderIndex));
+
+      const selectedPhotos = allPhotos.filter((p: any) => p.isSelected === 1);
+      const safeTitleSlug = slugifyStudioName(project.title) || "selection";
+      const uniqueFolders = Array.from(
+        new Set<string>(allPhotos.map((p: any) => sanitizeScriptPathSegment(p.folderName)).filter(Boolean))
+      );
+
+      if (format === "txt") {
+        const lines = [
+          `EventFold Photo Selection - ${project.title}`,
+          `Selected: ${selectedPhotos.length} / ${allPhotos.length}`,
+          "",
+          ...selectedPhotos.map((p: any) =>
+            p.folderName && p.folderName !== "All Photos"
+              ? `${p.folderName}/${p.originalFilename}`
+              : p.originalFilename
+          ),
+        ];
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="Selected_${safeTitleSlug}.txt"`);
+        return res.send(lines.join("\r\n"));
+      }
+
+      if (format === "sh" || format === "mac") {
+        const lines: string[] = [
+          "#!/bin/bash",
+          `# EventFold Original Photo Sorter - ${project.title}`,
+          `# Selected: ${selectedPhotos.length} / ${allPhotos.length}`,
+          'cd "$(dirname "$0")" || exit 1',
+          'mkdir -p "Selected" "Unselected"',
+          "SELECTED_MOVED=0",
+          "UNSELECTED_MOVED=0",
+          "",
+          "move_selected() {",
+          '  local folder="$1"',
+          '  local file="$2"',
+          '  if [ -n "$folder" ] && [ "$folder" != "All Photos" ] && [ -f "$folder/$file" ]; then',
+          '    mkdir -p "Selected/$folder"',
+          '    mv -n "$folder/$file" "Selected/$folder/" && SELECTED_MOVED=$((SELECTED_MOVED+1))',
+          '  elif [ -f "$file" ]; then',
+          '    mv -n "$file" "Selected/" && SELECTED_MOVED=$((SELECTED_MOVED+1))',
+          "  fi",
+          "}",
+          "",
+        ];
+
+        for (const p of selectedPhotos) {
+          const folder = sanitizeScriptPathSegment(p.folderName);
+          const file = sanitizeScriptPathSegment(p.originalFilename);
+          if (!file) continue;
+          lines.push(`move_selected "${folder}" "${file}"`);
+          if (includeRaw) {
+            const stem = file.replace(/\.[^.]+$/, "");
+            for (const ext of RAW_EXTENSIONS) {
+              lines.push(`move_selected "${folder}" "${stem}.${ext}"`);
+              lines.push(`move_selected "${folder}" "${stem}.${ext.toLowerCase()}"`);
+            }
+          }
+        }
+
+        lines.push(
+          "",
+          'shopt -s nullglob nocaseglob',
+          'for f in *.jpg *.jpeg *.png *.webp *.heic *.cr2 *.cr3 *.nef *.arw *.dng *.raf *.orf *.rw2; do',
+          '  [ -f "$f" ] && mv -n "$f" "Unselected/" && UNSELECTED_MOVED=$((UNSELECTED_MOVED+1))',
+          'done'
+        );
+
+        for (const folder of uniqueFolders) {
+          if (folder === "All Photos") continue;
+          lines.push(
+            `if [ -d "${folder}" ]; then`,
+            `  mkdir -p "Unselected/${folder}"`,
+            `  for f in "${folder}"/*.jpg "${folder}"/*.jpeg "${folder}"/*.png "${folder}"/*.webp "${folder}"/*.heic "${folder}"/*.cr2 "${folder}"/*.cr3 "${folder}"/*.nef "${folder}"/*.arw "${folder}"/*.dng "${folder}"/*.raf "${folder}"/*.orf "${folder}"/*.rw2; do`,
+            `    [ -f "$f" ] && mv -n "$f" "Unselected/${folder}/" && UNSELECTED_MOVED=$((UNSELECTED_MOVED+1))`,
+            "  done",
+            "fi"
+          );
+        }
+
+        lines.push(
+          "",
+          'echo "========================================"',
+          'echo "EventFold Photo Sorter Complete!"',
+          'echo "Moved to Selected:   $SELECTED_MOVED"',
+          'echo "Moved to Unselected: $UNSELECTED_MOVED"',
+          'echo "========================================"'
+        );
+
+        res.setHeader("Content-Type", "application/x-sh; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="Sort_${safeTitleSlug}.command"`);
+        return res.send(lines.join("\n"));
+      }
+
+      // Default: Windows Batch (.bat) script
+      const bat: string[] = [
+        "@echo off",
+        "chcp 65001 >nul",
+        "setlocal EnableExtensions",
+        'cd /d "%~dp0"',
+        "echo ========================================================",
+        `echo   EventFold Original Photo Sorter - ${sanitizeScriptPathSegment(project.title)}`,
+        `echo   Client Selected: ${selectedPhotos.length} of ${allPhotos.length} photos`,
+        "echo ========================================================",
+        "echo.",
+        'if not exist "Selected" mkdir "Selected"',
+        'if not exist "Unselected" mkdir "Unselected"',
+        "set /a SEL_COUNT=0",
+        "set /a UNSEL_COUNT=0",
+        "",
+        "echo Moving selected photos to Selected folder...",
+      ];
+
+      for (const p of selectedPhotos) {
+        const folder = sanitizeScriptPathSegment(p.folderName);
+        const file = sanitizeScriptPathSegment(p.originalFilename);
+        if (!file) continue;
+
+        if (folder && folder !== "All Photos") {
+          bat.push(
+            `if exist "${folder}\\${file}" (`,
+            `  if not exist "Selected\\${folder}" mkdir "Selected\\${folder}"`,
+            `  move /Y "${folder}\\${file}" "Selected\\${folder}\\" >nul && set /a SEL_COUNT+=1`,
+            `) else if exist "${file}" (`,
+            `  move /Y "${file}" "Selected\\" >nul && set /a SEL_COUNT+=1`,
+            ")"
+          );
+        } else {
+          bat.push(`if exist "${file}" move /Y "${file}" "Selected\\" >nul && set /a SEL_COUNT+=1`);
+        }
+
+        if (includeRaw) {
+          const stem = file.replace(/\.[^.]+$/, "");
+          for (const ext of RAW_EXTENSIONS) {
+            if (folder && folder !== "All Photos") {
+              bat.push(
+                `if exist "${folder}\\${stem}.${ext}" (`,
+                `  if not exist "Selected\\${folder}" mkdir "Selected\\${folder}"`,
+                `  move /Y "${folder}\\${stem}.${ext}" "Selected\\${folder}\\" >nul`,
+                `) else if exist "${stem}.${ext}" (`,
+                `  move /Y "${stem}.${ext}" "Selected\\" >nul`,
+                ")"
+              );
+            } else {
+              bat.push(`if exist "${stem}.${ext}" move /Y "${stem}.${ext}" "Selected\\" >nul`);
+            }
+          }
+        }
+      }
+
+      bat.push(
+        "",
+        "echo Moving remaining photos to Unselected folder...",
+        'for %%F in (*.jpg *.jpeg *.png *.webp *.heic *.cr2 *.cr3 *.nef *.arw *.dng *.raf *.orf *.rw2) do (',
+        '  if exist "%%F" move /Y "%%F" "Unselected\\" >nul && set /a UNSEL_COUNT+=1',
+        ")"
+      );
+
+      for (const folder of uniqueFolders) {
+        if (folder === "All Photos") continue;
+        bat.push(
+          `if exist "${folder}\\" (`,
+          `  if not exist "Unselected\\${folder}" mkdir "Unselected\\${folder}"`,
+          `  for %%F in ("${folder}\\*.jpg" "${folder}\\*.jpeg" "${folder}\\*.png" "${folder}\\*.webp" "${folder}\\*.heic" "${folder}\\*.cr2" "${folder}\\*.cr3" "${folder}\\*.nef" "${folder}\\*.arw" "${folder}\\*.dng" "${folder}\\*.raf" "${folder}\\*.orf" "${folder}\\*.rw2") do (`,
+          `    if exist "%%~F" move /Y "%%~F" "Unselected\\${folder}\\" >nul && set /a UNSEL_COUNT+=1`,
+          "  )",
+          ")"
+        );
+      }
+
+      bat.push(
+        "",
+        "echo.",
+        "echo ========================================================",
+        "echo   Done! Moved %SEL_COUNT% photo(s) to Selected\\",
+        "echo   Moved %UNSEL_COUNT% photo(s) to Unselected\\",
+        "echo ========================================================",
+        "pause"
+      );
+
+      res.setHeader("Content-Type", "application/bat; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="Sort_${safeTitleSlug}.bat"`);
+      res.send(bat.join("\r\n"));
+    } catch (e: any) {
+      console.error("Failed to generate sorter script:", e);
+      res.status(500).json({ error: "Failed to generate sorter script" });
+    }
+  });
+
+  // Public Client: Fetch selection gallery (with optional PIN check)
+  app.get("/api/public/selection/:id", async (req, res) => {
+    try {
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [project] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!project) return res.status(404).json({ error: "Selection gallery not found" });
+
+      const studioSettings = sanitizeBranding(await storage.getSettings(project.userId));
+      const studio = {
+        businessName: studioSettings?.businessName || "Photography Studio",
+        businessLogo: studioSettings?.businessLogo || null,
+        contactWhatsApp: studioSettings?.contactWhatsApp || null,
+      };
+
+      const providedPin = String(req.query.pin || "").trim();
+      const requiresPin = Boolean(project.pinCode && project.pinCode.trim() !== "");
+
+      if (requiresPin && providedPin !== project.pinCode) {
+        return res.json({
+          requiresPin: true,
+          invalidPin: providedPin.length > 0,
+          project: {
+            id: project.id,
+            title: project.title,
+            clientName: project.clientName,
+            status: project.status,
+          },
+          studio,
+          photos: [],
+        });
+      }
+
+      const photos = await database
+        .select()
+        .from(selectionPhotos)
+        .where(eq(selectionPhotos.projectId, project.id))
+        .orderBy(asc(selectionPhotos.folderName), asc(selectionPhotos.orderIndex), asc(selectionPhotos.createdAt));
+
+      res.json({
+        requiresPin: false,
+        project: {
+          id: project.id,
+          title: project.title,
+          clientName: project.clientName,
+          maxSelections: project.maxSelections,
+          status: project.status,
+          finalizedAt: project.finalizedAt,
+        },
+        studio,
+        photos,
+      });
+    } catch (e: any) {
+      console.error("Failed to load public selection gallery:", e);
+      res.status(500).json({ error: "Failed to load selection gallery" });
+    }
+  });
+
+  // Public Client: Toggle photo selection or save note
+  app.patch("/api/public/selection/:id/photos/:photoId", async (req, res) => {
+    try {
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [project] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!project) return res.status(404).json({ error: "Gallery not found" });
+      if (project.pinCode && String(req.body?.pin || "").trim() !== project.pinCode) {
+        return res.status(403).json({ error: "Invalid PIN" });
+      }
+      if (project.status === "finalized") {
+        return res.status(409).json({
+          error: "This selection has already been finalized. Contact your studio if you need changes.",
+        });
+      }
+
+      const [photo] = await database
+        .select()
+        .from(selectionPhotos)
+        .where(and(eq(selectionPhotos.id, req.params.photoId), eq(selectionPhotos.projectId, project.id)))
+        .limit(1);
+
+      if (!photo) return res.status(404).json({ error: "Photo not found" });
+
+      const updates: Record<string, any> = {};
+      if (req.body?.isSelected !== undefined) {
+        const nextSelected = req.body.isSelected ? 1 : 0;
+        if (nextSelected === 1 && photo.isSelected !== 1 && project.maxSelections) {
+          const selectedRows = await database
+            .select({ id: selectionPhotos.id })
+            .from(selectionPhotos)
+            .where(and(eq(selectionPhotos.projectId, project.id), eq(selectionPhotos.isSelected, 1)));
+          if (selectedRows.length >= project.maxSelections) {
+            return res.status(400).json({
+              error: `You can select up to ${project.maxSelections} photos for this project.`,
+            });
+          }
+        }
+        updates.isSelected = nextSelected;
+      }
+
+      if (req.body?.clientNote !== undefined) {
+        updates.clientNote = String(req.body.clientNote || "").trim() || null;
+      }
+
+      if (Object.keys(updates).length === 0) return res.json(photo);
+
+      const [updated] = await database
+        .update(selectionPhotos)
+        .set(updates)
+        .where(eq(selectionPhotos.id, photo.id))
+        .returning();
+
+      res.json(updated);
+    } catch (e: any) {
+      console.error("Failed to update photo selection:", e);
+      res.status(500).json({ error: "Failed to update photo selection" });
+    }
+  });
+
+  // Public Client: Finalize selection
+  app.post("/api/public/selection/:id/finalize", async (req, res) => {
+    try {
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [project] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!project) return res.status(404).json({ error: "Gallery not found" });
+      if (project.pinCode && String(req.body?.pin || "").trim() !== project.pinCode) {
+        return res.status(403).json({ error: "Invalid PIN" });
+      }
+
+      const photos = await database
+        .select({ isSelected: selectionPhotos.isSelected })
+        .from(selectionPhotos)
+        .where(eq(selectionPhotos.projectId, project.id));
+
+      const selectedCount = photos.filter((p: any) => p.isSelected === 1).length;
+      if (selectedCount === 0) {
+        return res.status(400).json({ error: "Please select at least 1 photo before finalizing." });
+      }
+
+      const [updated] = await database
+        .update(selectionProjects)
+        .set({ status: "finalized", finalizedAt: new Date() })
+        .where(eq(selectionProjects.id, project.id))
+        .returning();
+
+      res.json({
+        success: true,
+        project: updated,
+        selectedCount,
+        totalCount: photos.length,
+      });
+    } catch (e: any) {
+      console.error("Failed to finalize selection:", e);
+      res.status(500).json({ error: "Failed to finalize selection" });
+    }
+  });
 }

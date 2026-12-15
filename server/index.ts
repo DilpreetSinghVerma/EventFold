@@ -59,6 +59,34 @@ const migrationPromise = (async () => {
       );
     `);
     await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "selection_projects" (
+          "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+          "user_id" varchar NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+          "title" text NOT NULL,
+          "client_name" text,
+          "client_whatsapp" text,
+          "pin_code" text,
+          "max_selections" integer,
+          "status" varchar(20) DEFAULT 'active' NOT NULL,
+          "finalized_at" timestamp,
+          "created_at" timestamp DEFAULT now() NOT NULL
+      );
+    `);
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "selection_photos" (
+          "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+          "project_id" varchar NOT NULL REFERENCES "selection_projects"("id") ON DELETE CASCADE,
+          "folder_name" text DEFAULT 'All Photos' NOT NULL,
+          "original_filename" text NOT NULL,
+          "file_path" text NOT NULL,
+          "is_selected" integer DEFAULT 0 NOT NULL,
+          "client_note" text,
+          "order_index" integer DEFAULT 0 NOT NULL,
+          "created_at" timestamp DEFAULT now() NOT NULL
+      );
+    `);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS "selection_project_folder_idx" ON "selection_photos" ("project_id", "folder_name");`);
+    await db.execute(sql`
       UPDATE "users"
       SET "plan" = 'free'
       WHERE "plan" != 'free'

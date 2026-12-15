@@ -1,0 +1,638 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useRoute } from 'wouter';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { useToast } from '@/hooks/use-toast';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Image as ImageIcon,
+  Loader2,
+  Lock,
+  MessageCircle,
+  Sparkles,
+  X,
+} from 'lucide-react';
+
+interface PublicProject {
+  id: string;
+  title: string;
+  clientName: string | null;
+  maxSelections?: number | null;
+  status: 'active' | 'finalized';
+  finalizedAt?: string | null;
+}
+
+interface PublicStudio {
+  businessName: string;
+  businessLogo: string | null;
+  contactWhatsApp: string | null;
+}
+
+interface PublicPhoto {
+  id: string;
+  folderName: string;
+  originalFilename: string;
+  filePath: string;
+  isSelected: number;
+  clientNote: string | null;
+}
+
+export default function ClientSelection() {
+  const [, params] = useRoute('/select/:id');
+  const projectId = params?.id;
+  const { toast } = useToast();
+
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [requiresPin, setRequiresPin] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [activePin, setActivePin] = useState('');
+  const [pinError, setPinError] = useState(false);
+
+  const [project, setProject] = useState<PublicProject | null>(null);
+  const [studio, setStudio] = useState<PublicStudio | null>(null);
+  const [photos, setPhotos] = useState<PublicPhoto[]>([]);
+
+  const [activeFolder, setActiveFolder] = useState('All');
+  const [filterMode, setFilterMode] = useState<'all' | 'selected' | 'unselected'>('all');
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
+
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
+
+  const loadGallery = useCallback(async (id: string, pin = '') => {
+    setLoading(true);
+    setNotFound(false);
+    setPinError(false);
+    try {
+      const qs = pin ? `?pin=${encodeURIComponent(pin)}` : '';
+      const res = await fetch(`/api/public/selection/${encodeURIComponent(id)}${qs}`);
+      if (res.status === 404) {
+        setNotFound(true);
+        return;
+      }
+      if (!res.ok) throw new Error('Failed to load');
+      const data = await res.json();
+      setProject(data.project);
+      setStudio(data.studio);
+      if (data.requiresPin) {
+        setRequiresPin(true);
+        setPinError(Boolean(data.invalidPin));
+      } else {
+        setRequiresPin(false);
+        setActivePin(pin);
+        setPhotos(data.photos || []);
+        if (data.project?.title) {
+          document.title = `${data.project.title} | Photo Selection`;
+        }
+      }
+    } catch {
+      setNotFound(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (projectId) loadGallery(projectId);
+  }, [projectId, loadGallery]);
+
+  const folderNames = useMemo(
+    () => ['All', ...Array.from(new Set(photos.map((p) => p.folderName).filter(Boolean)))],
+    [photos]
+  );
+
+  const folderCounts = useMemo(() => {
+    const map = new Map<string, { total: number; selected: number }>();
+    for (const p of photos) {
+      const cur = map.get(p.folderName) || { total: 0, selected: 0 };
+      cur.total++;
+      if (p.isSelected === 1) cur.selected++;
+      map.set(p.folderName, cur);
+    }
+    return map;
+  }, [photos]);
+
+  const filteredPhotos = useMemo(() => {
+    return photos.filter((p) => {
+      if (activeFolder !== 'All' && p.folderName !== activeFolder) return false;
+      if (filterMode === 'selected' && p.isSelected !== 1) return false;
+      if (filterMode === 'unselected' && p.isSelected === 1) return false;
+      return true;
+    });
+  }, [photos, activeFolder, filterMode]);
+
+  const selectedCount = useMemo(() => photos.filter((p) => p.isSelected === 1).length, [photos]);
+  const isFinalized = project?.status === 'finalized';
+
+  const lightboxPhoto =
+    lightboxIndex !== null && filteredPhotos[lightboxIndex] ? filteredPhotos[lightboxIndex] : null;
+
+  useEffect(() => {
+    if (lightboxPhoto) {
+      setNoteDraft(lightboxPhoto.clientNote || '');
+    }
+  }, [lightboxPhoto?.id]);
+
+  const toggleSelectPhoto = useCallback(
+    async (photo: PublicPhoto) => {
+      if (!projectId || isFinalized) {
+        if (isFinalized) {
+          toast({
+            title: 'Selection Already Finalized',
+            description: 'Contact your studio if you need to unlock and change photos.',
+          });
+        }
+        return;
+      }
+
+      const nextVal = photo.isSelected === 1 ? 0 : 1;
+      setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, isSelected: nextVal } : p)));
+
+      try {
+        const res = await fetch(
+          `/api/public/selection/${encodeURIComponent(projectId)}/photos/${encodeURIComponent(photo.id)}`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ isSelected: nextVal === 1, pin: activePin || undefined }),
+          }
+        );
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setPhotos((prev) =>
+            prev.map((p) => (p.id === photo.id ? { ...p, isSelected: photo.isSelected } : p))
+          );
+          toast({
+            title: err.error || 'Could not update selection',
+            variant: 'destructive',
+          });
+        }
+      } catch {
+        setPhotos((prev) =>
+          prev.map((p) => (p.id === photo.id ? { ...p, isSelected: photo.isSelected } : p))
+        );
+      }
+    },
+    [projectId, isFinalized, activePin, toast]
+  );
+
+  // Lightbox keyboard shortcuts
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'Escape') setLightboxIndex(null);
+      if (e.key === 'ArrowRight') {
+        setLightboxIndex((i) => (i !== null && i < filteredPhotos.length - 1 ? i + 1 : i));
+      }
+      if (e.key === 'ArrowLeft') {
+        setLightboxIndex((i) => (i !== null && i > 0 ? i - 1 : i));
+      }
+      if (e.key === ' ' && lightboxPhoto) {
+        e.preventDefault();
+        toggleSelectPhoto(lightboxPhoto);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIndex, filteredPhotos.length, lightboxPhoto, toggleSelectPhoto]);
+
+  const handleSaveNote = async () => {
+    if (!projectId || !lightboxPhoto || isFinalized) return;
+    setSavingNote(true);
+    try {
+      const res = await fetch(
+        `/api/public/selection/${encodeURIComponent(projectId)}/photos/${encodeURIComponent(lightboxPhoto.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientNote: noteDraft, pin: activePin || undefined }),
+        }
+      );
+      if (res.ok) {
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.id === lightboxPhoto.id ? { ...p, clientNote: noteDraft.trim() || null } : p
+          )
+        );
+        toast({ title: 'Note saved' });
+      }
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const handleFinalize = async () => {
+    if (!projectId) return;
+    setFinalizing(true);
+    try {
+      const res = await fetch(`/api/public/selection/${encodeURIComponent(projectId)}/finalize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: activePin || undefined }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ title: data.error || 'Could not finalize', variant: 'destructive' });
+        return;
+      }
+      setProject(data.project);
+      setConfirmOpen(false);
+      toast({
+        title: 'Selection Finalized!',
+        description: `Your ${data.selectedCount} selected photos are locked in for ${studio?.businessName || 'your studio'}.`,
+      });
+    } finally {
+      setFinalizing(false);
+    }
+  };
+
+  const buildStudioWhatsAppUrl = () => {
+    if (!studio?.contactWhatsApp || !project) return '#';
+    let digits = studio.contactWhatsApp.replace(/[^0-9]/g, '');
+    if (digits.length === 10) digits = `91${digits}`;
+    const msg = `Hello ${studio.businessName}! We have finalized our photo selection (${selectedCount} of ${photos.length} photos) for "${project.title}".`;
+    return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#030303] flex items-center justify-center">
+        <Loader2 className="w-10 h-10 animate-spin text-primary opacity-40" />
+      </div>
+    );
+  }
+
+  if (notFound || !project) {
+    return (
+      <div className="min-h-screen bg-[#030303] text-white flex flex-col items-center justify-center p-8 text-center">
+        <ImageIcon className="w-12 h-12 text-white/15 mb-4" />
+        <h1 className="text-2xl font-display font-bold mb-2">Selection Gallery Not Found</h1>
+        <p className="text-sm text-white/45 max-w-md mb-6">
+          This photo selection link may have expired or been removed by the studio.
+        </p>
+        <Link href="/">
+          <Button className="rounded-xl bg-primary hover:bg-primary/90 font-bold text-xs h-10 px-6">
+            Explore EventFold Studio
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  if (requiresPin) {
+    return (
+      <div className="min-h-screen bg-[#030303] text-white flex items-center justify-center p-6">
+        <div className="glass max-w-sm w-full rounded-3xl border border-white/10 p-7 text-center space-y-5">
+          <div className="w-14 h-14 rounded-2xl bg-primary/15 border border-primary/25 flex items-center justify-center mx-auto text-primary">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-[10px] font-black uppercase tracking-widest text-primary">
+              {studio?.businessName || 'EventFold Studio'}
+            </p>
+            <h1 className="text-xl font-display font-bold">{project.title}</h1>
+            <p className="text-xs text-white/45">Enter your gallery PIN to select photos</p>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (projectId && pinInput.trim()) loadGallery(projectId, pinInput.trim());
+            }}
+            className="space-y-3"
+          >
+            <Input
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="Enter PIN..."
+              className="h-12 text-center font-mono text-lg tracking-widest bg-white/5 border-white/10 rounded-xl"
+              autoFocus
+            />
+            {pinError && <p className="text-xs text-red-400">Incorrect PIN. Please try again.</p>}
+            <Button type="submit" className="w-full h-11 rounded-xl bg-primary hover:bg-primary/90 font-bold">
+              Open Gallery
+            </Button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#030303] text-white selection:bg-primary/30 pb-28">
+      {/* Sticky Studio & Progress Header */}
+      <header className="sticky top-0 z-30 bg-[#050508]/90 backdrop-blur-xl border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {studio?.businessLogo ? (
+              <img
+                src={studio.businessLogo}
+                alt={studio.businessName}
+                className="w-10 h-10 rounded-full object-cover border border-white/15 shrink-0"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center font-bold text-primary shrink-0">
+                {(studio?.businessName || 'E').charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-widest text-primary truncate">
+                {studio?.businessName || 'Photography Studio'}
+              </p>
+              <h1 className="text-base sm:text-lg font-display font-bold truncate">{project.title}</h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold">
+              <span className="text-emerald-400">{selectedCount}</span>
+              {project.maxSelections ? (
+                <span className="text-white/45"> / {project.maxSelections}</span>
+              ) : (
+                <span className="text-white/45"> / {photos.length}</span>
+              )}{' '}
+              <span className="hidden sm:inline text-white/50">Selected</span>
+            </div>
+
+            {isFinalized ? (
+              studio?.contactWhatsApp ? (
+                <a href={buildStudioWhatsAppUrl()} target="_blank" rel="noopener noreferrer">
+                  <Button className="h-10 px-4 rounded-xl bg-[#25d366] hover:bg-[#20bd5a] text-white font-bold text-xs gap-1.5">
+                    <MessageCircle className="w-4 h-4 fill-current" /> Notify Studio
+                  </Button>
+                </a>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 text-xs font-bold">
+                  <CheckCircle2 className="w-4 h-4" /> Finalized
+                </span>
+              )
+            ) : (
+              <Button
+                type="button"
+                disabled={selectedCount === 0}
+                onClick={() => setConfirmOpen(true)}
+                className="h-10 px-4 sm:px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1.5 disabled:opacity-40"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Finalize Selection
+              </Button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 md:px-8 pt-6 space-y-6">
+        {isFinalized && (
+          <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-sm text-emerald-200">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              <span>
+                <strong>Selection Finalized!</strong> You selected <strong>{selectedCount}</strong> photos.{' '}
+                {studio?.businessName || 'Your studio'} can now sort your originals automatically.
+              </span>
+            </div>
+            {studio?.contactWhatsApp && (
+              <a href={buildStudioWhatsAppUrl()} target="_blank" rel="noopener noreferrer">
+                <Button size="sm" className="h-9 rounded-xl bg-[#25d366] hover:bg-[#20bd5a] text-white font-bold text-xs gap-1.5 shrink-0">
+                  <MessageCircle className="w-3.5 h-3.5 fill-current" /> Send Confirmation on WhatsApp
+                </Button>
+              </a>
+            )}
+          </div>
+        )}
+
+        {/* Folder Tabs + Filter Bar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 glass rounded-2xl border border-white/10 p-3.5">
+          <div className="flex flex-wrap gap-1.5">
+            {folderNames.map((fn) => {
+              const fc = folderCounts.get(fn);
+              return (
+                <button
+                  key={fn}
+                  type="button"
+                  onClick={() => setActiveFolder(fn)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                    activeFolder === fn
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-white/5 text-white/60 hover:text-white border-white/10'
+                  }`}
+                >
+                  {fn}
+                  {fn !== 'All' && fc ? (
+                    <span className="ml-1.5 text-[10px] opacity-75">
+                      ({fc.selected}/{fc.total})
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {(['all', 'selected', 'unselected'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setFilterMode(m)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize border ${
+                  filterMode === m
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
+                    : 'bg-white/5 text-white/50 hover:text-white border-white/10'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Photo Grid */}
+        {filteredPhotos.length === 0 ? (
+          <div className="py-24 text-center text-white/40 text-sm glass rounded-3xl border border-white/10">
+            No photos in this view yet.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+            {filteredPhotos.map((photo, idx) => {
+              const selected = photo.isSelected === 1;
+              return (
+                <div
+                  key={photo.id}
+                  className={`group relative rounded-2xl overflow-hidden border bg-[#0b0b10] transition-all ${
+                    selected
+                      ? 'border-emerald-500 ring-2 ring-emerald-500/35'
+                      : 'border-white/10 hover:border-white/25'
+                  }`}
+                >
+                  <div
+                    onClick={() => setLightboxIndex(idx)}
+                    className="aspect-[4/5] overflow-hidden cursor-pointer"
+                  >
+                    <img
+                      src={photo.filePath}
+                      alt={photo.originalFilename}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      loading="lazy"
+                    />
+                  </div>
+
+                  {/* Select / Heart Button */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSelectPhoto(photo);
+                    }}
+                    className={`absolute top-2.5 right-2.5 h-9 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-lg transition-all ${
+                      selected
+                        ? 'bg-emerald-500 text-black'
+                        : 'bg-black/65 hover:bg-black/85 text-white border border-white/20 backdrop-blur-md'
+                    }`}
+                  >
+                    <Heart className={`w-3.5 h-3.5 ${selected ? 'fill-current' : ''}`} />
+                    {selected ? 'Selected' : 'Select'}
+                  </button>
+
+                  <div className="px-2.5 py-2 bg-black/80 border-t border-white/5 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono text-white/60 truncate">
+                      {photo.originalFilename}
+                    </span>
+                    {photo.clientNote && (
+                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" title={photo.clientNote} />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </main>
+
+      {/* Lightbox Modal */}
+      {lightboxPhoto && lightboxIndex !== null && (
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-xl flex flex-col">
+          <div className="px-4 sm:px-6 py-4 flex items-center justify-between border-b border-white/10">
+            <div className="min-w-0">
+              <p className="text-xs font-mono text-white/80 truncate">{lightboxPhoto.originalFilename}</p>
+              <p className="text-[11px] text-white/40">
+                {lightboxPhoto.folderName} · {lightboxIndex + 1} of {filteredPhotos.length}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                onClick={() => toggleSelectPhoto(lightboxPhoto)}
+                className={`h-10 px-4 rounded-xl font-bold text-xs gap-1.5 ${
+                  lightboxPhoto.isSelected === 1
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-black'
+                    : 'bg-white/10 hover:bg-white/20 text-white'
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${lightboxPhoto.isSelected === 1 ? 'fill-current' : ''}`} />
+                {lightboxPhoto.isSelected === 1 ? 'Selected' : 'Select Photo'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setLightboxIndex(null)}
+                className="h-10 w-10 p-0 rounded-xl text-white/70 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex-1 relative flex items-center justify-center p-4 overflow-hidden">
+            {lightboxIndex > 0 && (
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(lightboxIndex - 1)}
+                className="absolute left-3 sm:left-6 w-11 h-11 rounded-full bg-black/60 hover:bg-black border border-white/15 flex items-center justify-center text-white z-10"
+              >
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+            )}
+
+            <img
+              src={lightboxPhoto.filePath}
+              alt={lightboxPhoto.originalFilename}
+              className="max-h-full max-w-full object-contain rounded-lg select-none"
+            />
+
+            {lightboxIndex < filteredPhotos.length - 1 && (
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(lightboxIndex + 1)}
+                className="absolute right-3 sm:right-6 w-11 h-11 rounded-full bg-black/60 hover:bg-black border border-white/15 flex items-center justify-center text-white z-10"
+              >
+                <ChevronRight className="w-6 h-6" />
+              </button>
+            )}
+          </div>
+
+          {!isFinalized && (
+            <div className="px-4 sm:px-6 py-3 border-t border-white/10 bg-black/80 flex flex-col sm:flex-row items-center gap-2 max-w-2xl w-full mx-auto">
+              <Input
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                placeholder="Optional note for studio (e.g. retouch, black & white, print large)..."
+                className="h-10 bg-white/5 border-white/10 rounded-xl text-xs"
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={savingNote}
+                onClick={handleSaveNote}
+                className="h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 font-bold text-xs shrink-0 w-full sm:w-auto"
+              >
+                {savingNote ? 'Saving...' : 'Save Note'}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Finalize Confirmation Dialog */}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent className="sm:max-w-md bg-[#0a0a0d] border-white/10 text-white rounded-3xl p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-emerald-400" /> Finalize Your Photo Selection?
+            </DialogTitle>
+            <DialogDescription className="text-xs text-white/55">
+              You have selected <strong className="text-white">{selectedCount}</strong> out of{' '}
+              <strong className="text-white">{photos.length}</strong> photos. Once finalized, your studio will be ready to sort and process your original files.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2.5 pt-4">
+            <Button type="button" variant="ghost" onClick={() => setConfirmOpen(false)} className="rounded-xl text-white/50">
+              Keep Reviewing
+            </Button>
+            <Button
+              type="button"
+              disabled={finalizing}
+              onClick={handleFinalize}
+              className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-6"
+            >
+              {finalizing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Yes, Finalize ({selectedCount})
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
