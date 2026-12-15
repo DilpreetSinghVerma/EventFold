@@ -3818,6 +3818,37 @@ export function registerRoutes(
           `# EventFold Original Photo Sorter - ${project.title}`,
           `# Selected: ${selectedPhotos.length} / ${allPhotos.length}`,
           'cd "$(dirname "$0")" || exit 1',
+          "",
+          "# Safety check: verify this script is inside the right event folder before touching any files",
+          "MATCH_FOUND=0",
+          "check_match() {",
+          '  local folder="$1"',
+          '  local file="$2"',
+          '  if [ -n "$folder" ] && [ "$folder" != "All Photos" ] && [ -f "$folder/$file" ]; then MATCH_FOUND=$((MATCH_FOUND+1)); fi',
+          '  if [ -f "$file" ]; then MATCH_FOUND=$((MATCH_FOUND+1)); fi',
+          "}",
+        ];
+
+        for (const p of selectedPhotos) {
+          const folder = sanitizeScriptPathSegment(p.folderName);
+          const file = sanitizeScriptPathSegment(p.originalFilename);
+          if (!file) continue;
+          lines.push(`check_match "${folder}" "${file}"`);
+        }
+
+        lines.push(
+          "",
+          'if [ "$MATCH_FOUND" -eq 0 ]; then',
+          '  echo "========================================"',
+          '  echo "ERROR: Wrong folder!"',
+          '  echo "None of the selected photos for this event were found in:"',
+          '  pwd',
+          '  echo "Please move this file into your Original Photos folder and run it again."',
+          '  echo "Nothing was moved."',
+          '  echo "========================================"',
+          "  exit 1",
+          "fi",
+          "",
           'mkdir -p "Selected" "Unselected"',
           "SELECTED_MOVED=0",
           "UNSELECTED_MOVED=0",
@@ -3833,7 +3864,7 @@ export function registerRoutes(
           "  fi",
           "}",
           "",
-        ];
+        );
 
         for (const p of selectedPhotos) {
           const folder = sanitizeScriptPathSegment(p.folderName);
@@ -3894,13 +3925,40 @@ export function registerRoutes(
         `echo   Client Selected: ${selectedPhotos.length} of ${allPhotos.length} photos`,
         "echo ========================================================",
         "echo.",
+        "REM Safety check: verify this script is inside the right event folder before moving anything",
+        "set /a MATCH_FOUND=0",
+      ];
+
+      for (const p of selectedPhotos) {
+        const folder = sanitizeScriptPathSegment(p.folderName);
+        const file = sanitizeScriptPathSegment(p.originalFilename);
+        if (!file) continue;
+        if (folder && folder !== "All Photos") {
+          bat.push(`if exist "${folder}\\${file}" set /a MATCH_FOUND+=1`);
+        }
+        bat.push(`if exist "${file}" set /a MATCH_FOUND+=1`);
+      }
+
+      bat.push(
+        "if %MATCH_FOUND% EQU 0 (",
+        "  echo [ERROR] Wrong folder! None of this event's photos were found here:",
+        "  echo         %CD%",
+        "  echo.",
+        `  echo Please copy this script INSIDE your Original Photos folder for:`,
+        `  echo   "${sanitizeScriptPathSegment(project.title)}"`,
+        "  echo and double-click it again. Nothing was moved!",
+        "  echo.",
+        "  pause",
+        "  exit /b 1",
+        ")",
+        "",
         'if not exist "Selected" mkdir "Selected"',
         'if not exist "Unselected" mkdir "Unselected"',
         "set /a SEL_COUNT=0",
         "set /a UNSEL_COUNT=0",
         "",
         "echo Moving selected photos to Selected folder...",
-      ];
+      );
 
       for (const p of selectedPhotos) {
         const folder = sanitizeScriptPathSegment(p.folderName);
