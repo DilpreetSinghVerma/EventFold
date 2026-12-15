@@ -63,7 +63,7 @@ export function PublicProfileEditorDialog({
     studioCoverUrl: '',
     studioSlug: '',
     creatorType: 'studio' as 'studio' | 'lab',
-    isDirectoryListed: true,
+    isDirectoryListed: false,
     studioTagline: '',
     studioBio: '',
     studioLocation: '',
@@ -88,7 +88,7 @@ export function PublicProfileEditorDialog({
           studioCoverUrl: data.studioCoverUrl || '',
           studioSlug: data.studioSlug || data.publicProfileSlug || '',
           creatorType: ct,
-          isDirectoryListed: data.isDirectoryListed !== 0,
+          isDirectoryListed: data.isDirectoryListed === 1,
           studioTagline: data.studioTagline || '',
           studioBio: data.studioBio || '',
           studioLocation: data.studioLocation || '',
@@ -471,7 +471,7 @@ export function PublicProfileEditorDialog({
               </div>
             </div>
 
-            {/* Public Directory Listing Toggle */}
+            {/* Public Profile Visibility Toggle */}
             <label className="flex items-start gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer hover:border-emerald-500/30 transition-colors">
               <input
                 type="checkbox"
@@ -482,10 +482,10 @@ export function PublicProfileEditorDialog({
               <div className="space-y-0.5">
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Search className="w-3.5 h-3.5 text-emerald-400" />
-                  List my profile in the Public Directory (/explore)
+                  Make my Public Profile Live (/studio/{previewSlug} &amp; /explore)
                 </span>
                 <p className="text-[11px] text-white/45 leading-relaxed">
-                  Allow couples, photographers, and partner studios to discover your profile by name, city, or category.
+                  Turn ON to make your public profile link active and allow couples, photographers, and partner studios to discover you in search.
                 </p>
               </div>
             </label>

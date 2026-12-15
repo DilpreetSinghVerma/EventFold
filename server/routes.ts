@@ -231,7 +231,7 @@ export function registerRoutes(
       const fallbackSlug = slugifyStudioName(s?.businessName || "");
       const publicProfileSlug = s?.studioSlug || (fallbackSlug.length >= 3 ? fallbackSlug : userId);
       const creatorType = resolveCreatorType(s?.creatorType, reqUser?.plan);
-      const isDirectoryListed = s?.isDirectoryListed ?? 1;
+      const isDirectoryListed = s?.isDirectoryListed === 1 ? 1 : 0;
       res.json({ ...s, creatorType, isDirectoryListed, publicProfileSlug });
     } catch (e) {
       res.status(500).json({ error: "Failed to fetch settings" });
@@ -1405,6 +1405,20 @@ export function registerRoutes(
         studioSettings = sanitizeBranding(await storage.getSettings(studioUser.id));
       }
 
+      const viewer = req.isAuthenticated() ? (req.user as any) : null;
+      const isViewerOwnerOrAdmin = Boolean(
+        viewer && (viewer.id === studioUser.id || isAdminUser(viewer))
+      );
+      const isPublicEnabled = studioSettings?.isDirectoryListed === 1;
+
+      if (!isPublicEnabled && !isViewerOwnerOrAdmin) {
+        return res.status(403).json({
+          error: "This studio's Public Profile is currently private.",
+          isPrivate: true,
+          businessName: studioSettings?.businessName || studioUser.name || "Photography Studio",
+        });
+      }
+
       const userAlbums = await storage.getAlbumsByUser(studioUser.id);
       const now = new Date();
 
@@ -1467,7 +1481,7 @@ export function registerRoutes(
           studioWebsite: studioSettings?.studioWebsite || null,
           studioCoverUrl: studioSettings?.studioCoverUrl || null,
           creatorType,
-          isDirectoryListed: studioSettings?.isDirectoryListed ?? 1,
+          isDirectoryListed: studioSettings?.isDirectoryListed === 1 ? 1 : 0,
           isVerifiedPartner: Boolean(studioUser.isVerified === 1 && studioUser.plan !== "free"),
           totalViews,
         },
@@ -1643,7 +1657,7 @@ export function registerRoutes(
       const rawEntries: any[] = [];
       for (const u of verifiedUsers) {
         const s = sanitizeBranding(settingsByUser.get(u.id));
-        if (s?.isDirectoryListed === 0) continue;
+        if (s?.isDirectoryListed !== 1) continue;
 
         const userPublicAlbums = publicAlbumsByUser.get(u.id) || [];
         const rawBusinessName = String(s?.businessName || "").trim();
@@ -1664,13 +1678,8 @@ export function registerRoutes(
           Boolean(u.plan && u.plan !== "free") &&
           (!u.subscriptionExpiresAt || new Date(u.subscriptionExpiresAt) > now);
 
-        // Require real showcase or verifiable contact/profile info so blank signups don't clutter search
-        if (
-          userPublicAlbums.length === 0 &&
-          !hasProfileFields &&
-          !(hasCustomName && hasBrandOrContact) &&
-          !isActivePaid
-        ) {
+        // Only exclude completely untouched default-named profiles with 0 content/fields
+        if (userPublicAlbums.length === 0 && !hasCustomName && !hasProfileFields) {
           continue;
         }
 

@@ -10,6 +10,8 @@ import { useDropzone } from 'react-dropzone';
 import { useAuth } from '@/lib/auth';
 import { CreditCard, Rocket, Crown, History, ExternalLink } from 'lucide-react';
 import { PublicProfileEditorDialog } from '@/components/PublicProfileEditorDialog';
+import { Switch } from '@/components/ui/switch';
+import { useQueryClient } from '@tanstack/react-query';
 
 export default function Settings() {
     const [, setLocation] = useLocation();
@@ -20,13 +22,38 @@ export default function Settings() {
     const { user, buyAlbumCredit, startRazorpayCheckout } = useAuth();
     const [activeTab, setActiveTab] = useState<'profile' | 'billing'>('profile');
     const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+    const [togglingPublicProfile, setTogglingPublicProfile] = useState(false);
+    const queryClient = useQueryClient();
     const [settings, setSettings] = useState({
         businessName: '',
         businessLogo: '',
         contactWhatsApp: '',
         adminPassword: '',
         publicProfileSlug: '',
+        isDirectoryListed: 0,
     });
+
+    const togglePublicProfileSwitch = async (enabled: boolean) => {
+        const previous = settings.isDirectoryListed === 1 ? 1 : 0;
+        setTogglingPublicProfile(true);
+        setSettings(prev => ({ ...prev, isDirectoryListed: enabled ? 1 : 0 }));
+        try {
+            const res = await fetch('/api/settings', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isDirectoryListed: enabled ? 1 : 0 }),
+            });
+            if (!res.ok) throw new Error('Failed');
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['/api/settings'] }),
+                queryClient.invalidateQueries({ queryKey: ['/api/directory'] }),
+            ]);
+        } catch {
+            setSettings(prev => ({ ...prev, isDirectoryListed: previous }));
+        } finally {
+            setTogglingPublicProfile(false);
+        }
+    };
 
     const loadSettings = useCallback(() => {
         return fetch('/api/settings')
@@ -293,16 +320,27 @@ export default function Settings() {
                                         <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                             <div className="space-y-1">
                                                 <div className="inline-flex items-center gap-2 text-emerald-400 text-[10px] font-black uppercase tracking-widest">
-                                                    <Globe className="w-3.5 h-3.5" /> Public Profile Page
+                                                    <Globe className="w-3.5 h-3.5" /> Public Profile Page · {settings.isDirectoryListed === 1 ? 'Live' : 'Off (Private)'}
                                                 </div>
                                                 <p className="text-sm font-bold text-white font-mono">
                                                     /studio/{settings.publicProfileSlug || user?.id}
                                                 </p>
                                                 <p className="text-xs text-white/40">
-                                                    Personalize your cover banner, handle, bio, location, and social links.
+                                                    Turn ON to make your Public Profile link live and discoverable on /explore.
                                                 </p>
                                             </div>
-                                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                                                <label className="inline-flex items-center gap-2 px-3 h-10 rounded-xl bg-white/[0.04] border border-white/10 cursor-pointer select-none">
+                                                    <span className={`text-[11px] font-bold uppercase tracking-wider ${settings.isDirectoryListed === 1 ? 'text-emerald-400' : 'text-white/45'}`}>
+                                                        {settings.isDirectoryListed === 1 ? 'ON' : 'OFF'}
+                                                    </span>
+                                                    <Switch
+                                                        checked={settings.isDirectoryListed === 1}
+                                                        onCheckedChange={togglePublicProfileSwitch}
+                                                        disabled={togglingPublicProfile}
+                                                        className="data-[state=checked]:bg-emerald-500 data-[state=unchecked]:bg-white/20"
+                                                    />
+                                                </label>
                                                 <Button
                                                     type="button"
                                                     variant="secondary"
@@ -316,7 +354,7 @@ export default function Settings() {
                                                         type="button"
                                                         className="h-10 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1.5"
                                                     >
-                                                        <ExternalLink className="w-3.5 h-3.5" /> Public Profile
+                                                        <ExternalLink className="w-3.5 h-3.5" /> {settings.isDirectoryListed === 1 ? 'Public Profile' : 'Preview'}
                                                     </Button>
                                                 </Link>
                                             </div>

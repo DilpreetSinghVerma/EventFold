@@ -24,6 +24,7 @@ import { DemoVideoPlayer } from '@/components/DemoVideoPlayer';
 import { PublicProfileEditorDialog } from '@/components/PublicProfileEditorDialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
+import { Switch } from '@/components/ui/switch';
 
 function ClientBrandingModalContent({ album, onSaved }: { album: any, onSaved: () => void }) {
   const { user } = useAuth();
@@ -478,6 +479,7 @@ export default function Dashboard() {
   const [studioNameError, setStudioNameError] = useState('');
   const [portfolioLinkCopied, setPortfolioLinkCopied] = useState(false);
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [togglingPublicProfile, setTogglingPublicProfile] = useState(false);
 
   // Parse URL for success/cancel params
   const { search } = typeof window !== 'undefined' ? window.location : { search: '' };
@@ -595,6 +597,41 @@ export default function Dashboard() {
       });
     } catch {
       toast({ title: 'Failed to update portfolio visibility', variant: 'destructive' });
+    }
+  };
+
+  const handleTogglePublicProfile = async (enabled: boolean) => {
+    const previous = settings?.isDirectoryListed === 1 ? 1 : 0;
+    setTogglingPublicProfile(true);
+    setSettings((prev: any) => ({ ...(prev || {}), isDirectoryListed: enabled ? 1 : 0 }));
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isDirectoryListed: enabled ? 1 : 0 }),
+      });
+      if (!res.ok) throw new Error('Failed to update');
+      const data = await res.json().catch(() => ({}));
+      setSettings((prev: any) => ({
+        ...(prev || {}),
+        isDirectoryListed: enabled ? 1 : 0,
+        publicProfileSlug: data.publicProfileSlug || prev?.publicProfileSlug,
+      }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['/api/settings'] }),
+        queryClient.invalidateQueries({ queryKey: ['/api/directory'] }),
+      ]);
+      toast({
+        title: enabled ? 'Public Profile Enabled' : 'Public Profile Turned Off',
+        description: enabled
+          ? 'Your profile link is now live and visible in the /explore directory.'
+          : 'Your public profile is now hidden from visitors and directory search.',
+      });
+    } catch {
+      setSettings((prev: any) => ({ ...(prev || {}), isDirectoryListed: previous }));
+      toast({ title: 'Could not update Public Profile setting', variant: 'destructive' });
+    } finally {
+      setTogglingPublicProfile(false);
     }
   };
 
@@ -1472,27 +1509,48 @@ export default function Dashboard() {
           {user?.id && (() => {
             const publicSlug = settings?.publicProfileSlug || user.id;
             const liveCount = albums.filter(a => a.showInPortfolio === 1 && a.isLabAlbum !== 1).length;
+            const isPublicEnabled = settings?.isDirectoryListed === 1;
             return (
-              <div className="glass rounded-2xl border border-white/10 p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+              <div className={`glass rounded-2xl border p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 transition-colors ${isPublicEnabled ? 'border-emerald-500/25 bg-emerald-500/[0.03]' : 'border-white/10'}`}>
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
+                  <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${isPublicEnabled ? 'bg-emerald-500/15 border-emerald-500/25 text-emerald-400' : 'bg-white/5 border-white/10 text-white/40'}`}>
                     <Globe className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-                      Public Profile · {liveCount} {liveCount === 1 ? 'Album' : 'Albums'} Live
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className={`text-[10px] font-black uppercase tracking-widest ${isPublicEnabled ? 'text-emerald-400' : 'text-white/50'}`}>
+                        {isPublicEnabled
+                          ? `Public Profile · Live (${liveCount} ${liveCount === 1 ? 'Album' : 'Albums'})`
+                          : 'Public Profile · Off (Private)'}
+                      </p>
+                    </div>
                     <p className="text-xs text-white/50 truncate max-w-[240px] font-mono">
                       /studio/{publicSlug}
                     </p>
-                    {liveCount === 0 && (
+                    {!isPublicEnabled ? (
+                      <p className="text-[10px] text-white/45 mt-0.5">
+                        Turn switch ON to make your profile live &amp; searchable
+                      </p>
+                    ) : liveCount === 0 ? (
                       <p className="text-[10px] text-amber-300/80 mt-0.5">
                         Tip: Click &ldquo;Add to Public Profile&rdquo; on any album below
                       </p>
-                    )}
+                    ) : null}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <label className="inline-flex items-center gap-2 px-3 h-9 rounded-xl bg-white/[0.04] border border-white/10 cursor-pointer select-none">
+                    <span className={`text-[11px] font-bold uppercase tracking-wider ${isPublicEnabled ? 'text-emerald-400' : 'text-white/45'}`}>
+                      {isPublicEnabled ? 'Public ON' : 'Private OFF'}
+                    </span>
+                    <Switch
+                      checked={isPublicEnabled}
+                      onCheckedChange={handleTogglePublicProfile}
+                      disabled={togglingPublicProfile}
+                      className="data-[state=checked]:bg-emerald-500 data-[state=unchecked]:bg-white/20"
+                      aria-label="Toggle Public Profile visibility"
+                    />
+                  </label>
                   <Button
                     type="button"
                     size="sm"
@@ -1524,7 +1582,7 @@ export default function Dashboard() {
                       size="sm"
                       className="h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold gap-1.5"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" /> Public Profile
+                      <ExternalLink className="w-3.5 h-3.5" /> {isPublicEnabled ? 'View Profile' : 'Preview'}
                     </Button>
                   </Link>
                 </div>

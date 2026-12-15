@@ -90,6 +90,8 @@ export default function StudioPortfolio() {
   const [albums, setAlbums] = useState<PortfolioAlbum[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [privateProfileName, setPrivateProfileName] = useState<string | null>(null);
+  const [enablingPublic, setEnablingPublic] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [copied, setCopied] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -97,10 +99,16 @@ export default function StudioPortfolio() {
   const loadPortfolio = useCallback(async (identifier: string) => {
     setLoading(true);
     setNotFound(false);
+    setPrivateProfileName(null);
     try {
       const res = await fetch(`/api/studios/${encodeURIComponent(identifier)}/portfolio`);
       if (!res.ok) {
-        if (res.status === 404) setNotFound(true);
+        if (res.status === 403) {
+          const errData = await res.json().catch(() => ({}));
+          setPrivateProfileName(errData.businessName || 'Studio');
+        } else if (res.status === 404) {
+          setNotFound(true);
+        }
         return;
       }
       const data = await res.json();
@@ -115,6 +123,23 @@ export default function StudioPortfolio() {
       setLoading(false);
     }
   }, []);
+
+  const handleTurnPublicOn = async () => {
+    if (!studio) return;
+    setEnablingPublic(true);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isDirectoryListed: 1 }),
+      });
+      if (res.ok) {
+        setStudio((prev) => (prev ? { ...prev, isDirectoryListed: 1 } : prev));
+      }
+    } finally {
+      setEnablingPublic(false);
+    }
+  };
 
   useEffect(() => {
     if (!studioIdentifier) return;
@@ -141,6 +166,32 @@ export default function StudioPortfolio() {
     return (
       <div className="min-h-screen bg-[#030303] flex items-center justify-center">
         <Loader2 className="w-10 h-10 animate-spin text-primary opacity-40" />
+      </div>
+    );
+  }
+
+  if (privateProfileName) {
+    return (
+      <div className="min-h-screen bg-[#030303] text-white flex flex-col items-center justify-center p-8 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-5 text-white/40">
+          <Lock className="w-8 h-8" />
+        </div>
+        <h1 className="text-3xl font-display font-bold mb-2">This Public Profile Is Private</h1>
+        <p className="text-white/45 max-w-md mb-8">
+          <span className="text-white font-semibold">{privateProfileName}</span> hasn&apos;t turned on their Public Profile yet.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link href="/explore">
+            <Button className="rounded-2xl px-8 h-12 bg-primary hover:bg-primary/90 font-bold">
+              Browse Public Directory
+            </Button>
+          </Link>
+          <Link href="/">
+            <Button variant="outline" className="rounded-2xl px-6 h-12 border-white/10 bg-white/5 hover:bg-white/10 font-bold">
+              Home
+            </Button>
+          </Link>
+        </div>
       </div>
     );
   }
@@ -209,6 +260,26 @@ export default function StudioPortfolio() {
 
       {/* Instagram-style Profile Header Card */}
       <header className="relative z-10 max-w-5xl w-full mx-auto px-5 md:px-8 pb-8">
+        {isOwner && studio.isDirectoryListed !== 1 && (
+          <div className="mb-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-amber-200">
+              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>
+                <strong>Private Preview:</strong> Your Public Profile toggle is currently <strong>OFF</strong> — only you can see this page right now.
+              </span>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleTurnPublicOn}
+              disabled={enablingPublic}
+              className="h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs px-4 shrink-0"
+            >
+              {enablingPublic ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : null}
+              Turn Public Profile ON
+            </Button>
+          </div>
+        )}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
