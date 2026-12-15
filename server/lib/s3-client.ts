@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { v4 as uuidv4 } from "uuid";
 import crypto from "crypto";
@@ -102,4 +102,37 @@ export async function listR2BucketStats() {
   } while (continuationToken);
 
   return { totalSize, totalObjects, folderStats };
+}
+
+export function extractR2KeyFromUrl(fileUrl: string): string | null {
+  if (!fileUrl || !publicUrl) return null;
+  const prefix = `${publicUrl}/`;
+  if (!fileUrl.startsWith(prefix)) return null;
+  const key = fileUrl.slice(prefix.length).trim();
+  return key.length > 0 ? key : null;
+}
+
+/**
+ * Delete up to thousands of objects from Cloudflare R2 in batches of 1000.
+ */
+export async function deleteObjectsFromR2(keys: string[]): Promise<number> {
+  if (!bucketName || !accountId || !accessKeyId || !secretAccessKey) return 0;
+  const uniqueKeys = Array.from(new Set(keys.map((k) => k.trim()).filter(Boolean)));
+  if (uniqueKeys.length === 0) return 0;
+
+  let deleted = 0;
+  for (let i = 0; i < uniqueKeys.length; i += 1000) {
+    const batch = uniqueKeys.slice(i, i + 1000);
+    await s3Client.send(
+      new DeleteObjectsCommand({
+        Bucket: bucketName,
+        Delete: {
+          Objects: batch.map((Key) => ({ Key })),
+          Quiet: true,
+        },
+      })
+    );
+    deleted += batch.length;
+  }
+  return deleted;
 }

@@ -1500,6 +1500,68 @@ export default function Dashboard() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 md:px-8 pt-4">
+        {/* EventFold Studio Tools Suite Switcher */}
+        <div className="mb-8">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[10px] font-black uppercase tracking-[0.22em] text-white/40 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-primary" /> EventFold Studio Suite · Select a Tool
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Tool 1: 3D Digital Album Maker (Active) */}
+            <div className="rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/15 via-[#0d0d14] to-black/60 p-4 sm:p-5 flex items-center justify-between gap-4 shadow-lg shadow-primary/10">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-primary/20 border border-primary/40 flex items-center justify-center text-primary shrink-0">
+                  <LayoutGrid className="w-6 h-6" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-bold text-sm sm:text-base text-white truncate">3D Digital Album Maker</h2>
+                    <span className="px-2 py-0.5 rounded-full bg-primary/25 text-purple-200 text-[9px] font-black uppercase tracking-wider shrink-0">
+                      Active
+                    </span>
+                  </div>
+                  <p className="text-xs text-white/50 truncate mt-0.5">
+                    Cinematic 3D flipbooks, client music &amp; QR sharing
+                  </p>
+                </div>
+              </div>
+              <Link href={`/create?mode=${dashboardMode}`} className="shrink-0">
+                <Button size="sm" className="h-9 px-4 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5">
+                  <Plus className="w-3.5 h-3.5" /> New Album
+                </Button>
+              </Link>
+            </div>
+
+            {/* Tool 2: Client Photo Selection Studio (Opens Clean Light Utility Workspace) */}
+            <Link href="/selection" className="block group">
+              <div className="h-full rounded-2xl border border-indigo-400/25 hover:border-indigo-400/60 bg-gradient-to-br from-slate-900 via-indigo-950/40 to-slate-950 p-4 sm:p-5 flex items-center justify-between gap-4 transition-all duration-300 hover:shadow-xl hover:shadow-indigo-500/10 cursor-pointer">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-white text-indigo-600 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
+                    <FolderHeart className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-bold text-sm sm:text-base text-white group-hover:text-indigo-200 transition-colors truncate">
+                        Photo Selection Studio
+                      </h2>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-black uppercase tracking-wider shrink-0">
+                        New Tool
+                      </span>
+                    </div>
+                    <p className="text-xs text-white/55 truncate mt-0.5">
+                      Online client selection + 1-click original `.bat` sorter
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-white text-slate-900 group-hover:bg-indigo-50 text-xs font-bold shrink-0 transition-colors">
+                  Open <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
+                </span>
+              </div>
+            </Link>
+          </div>
+        </div>
+
         <div className="mb-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div>
             <h1 className="text-3xl md:text-4xl font-bold mb-2">

@@ -50,7 +50,7 @@ if (!fs.existsSync(uploadDir)) {
 // ☁️ Smart Cloudinary Manager — Auto-rotates between multiple free accounts
 // Silently switches accounts when one hits quota limit (>80% usage)
 import { cloudinaryManager } from "./lib/cloudinary-manager";
-import { generatePresignedUrl, uploadBufferToR2, listR2BucketStats } from "./lib/s3-client";
+import { generatePresignedUrl, uploadBufferToR2, listR2BucketStats, extractR2KeyFromUrl, deleteObjectsFromR2 } from "./lib/s3-client";
 
 // Use memory storage for Multer (Vercel has no writable disk)
 const upload = multer({
@@ -3512,7 +3512,22 @@ export function registerRoutes(
         return res.status(403).json({ error: "Forbidden" });
       }
 
+      const photoRows = await database
+        .select({ filePath: selectionPhotos.filePath })
+        .from(selectionPhotos)
+        .where(eq(selectionPhotos.projectId, existing.id));
+
       await database.delete(selectionProjects).where(eq(selectionProjects.id, existing.id));
+
+      const keys = photoRows
+        .map((r: any) => extractR2KeyFromUrl(r.filePath))
+        .filter((k: string | null): k is string => Boolean(k));
+      if (keys.length > 0) {
+        deleteObjectsFromR2(keys).catch((err) =>
+          console.error("Failed to cleanup selection R2 objects:", err)
+        );
+      }
+
       res.json({ success: true });
     } catch (e: any) {
       console.error("Failed to delete selection project:", e);
@@ -3605,12 +3620,68 @@ export function registerRoutes(
         return res.status(403).json({ error: "Forbidden" });
       }
 
+      const [photo] = await database
+        .select({ filePath: selectionPhotos.filePath })
+        .from(selectionPhotos)
+        .where(and(eq(selectionPhotos.id, req.params.photoId), eq(selectionPhotos.projectId, project.id)))
+        .limit(1);
+
       await database
         .delete(selectionPhotos)
         .where(and(eq(selectionPhotos.id, req.params.photoId), eq(selectionPhotos.projectId, project.id)));
+
+      const key = photo?.filePath ? extractR2KeyFromUrl(photo.filePath) : null;
+      if (key) {
+        deleteObjectsFromR2([key]).catch((err) =>
+          console.error("Failed to delete selection photo from R2:", err)
+        );
+      }
+
       res.json({ success: true });
     } catch (e: any) {
       res.status(500).json({ error: "Failed to delete photo" });
+    }
+  });
+
+  // Photographer: Clear compressed R2 preview files while keeping filename list & sorter script working
+  app.post("/api/selection/projects/:id/clear-previews", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const user = req.user as any;
+      const database = getDb();
+      if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      const [project] = await database
+        .select()
+        .from(selectionProjects)
+        .where(eq(selectionProjects.id, req.params.id))
+        .limit(1);
+
+      if (!project) return res.status(404).json({ error: "Project not found" });
+      if (project.userId !== user.id && !isAdminUser(user)) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
+      const photoRows = await database
+        .select({ filePath: selectionPhotos.filePath })
+        .from(selectionPhotos)
+        .where(eq(selectionPhotos.projectId, project.id));
+
+      const keys = photoRows
+        .map((r: any) => extractR2KeyFromUrl(r.filePath))
+        .filter((k: string | null): k is string => Boolean(k));
+
+      const deletedFromR2 = keys.length > 0 ? await deleteObjectsFromR2(keys) : 0;
+
+      await database
+        .update(selectionPhotos)
+        .set({ filePath: "" })
+        .where(eq(selectionPhotos.projectId, project.id));
+
+      res.json({ success: true, clearedCount: photoRows.length, deletedFromR2 });
+    } catch (e: any) {
+      console.error("Failed to clear selection previews:", e);
+      res.status(500).json({ error: "Failed to clear cloud previews" });
     }
   });
 
