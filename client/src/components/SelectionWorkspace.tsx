@@ -903,7 +903,7 @@ export function SelectionWorkspace({
                         <FileCode2 className="w-4 h-4" /> Sort Original High-Res / RAW Photos Locally
                       </h3>
                       <p className="text-xs text-white/60 leading-relaxed">
-                        1. Download the script → 2. Paste it inside your original photos folder → 3. Double-click to move picks into <strong>Selected/</strong> &amp; <strong>Unselected/</strong>.
+                        1. Download the script → 2. Paste it inside your original photos folder → 3. Double-click to copy your picks into a <strong>Selected/</strong> folder without touching originals.
                       </p>
                     </div>
 
@@ -936,7 +936,7 @@ export function SelectionWorkspace({
                         onChange={(e) => setIncludeRaw(e.target.checked)}
                         className="h-4 w-4 accent-emerald-500 rounded"
                       />
-                      <span>Also move matching RAW files (.CR2, .CR3, .NEF, .ARW, .DNG, .RAF)</span>
+                      <span>Also copy matching RAW files (.CR2, .CR3, .NEF, .ARW, .DNG, .RAF)</span>
                     </label>
 
                     <div className="flex flex-wrap items-center gap-2.5">

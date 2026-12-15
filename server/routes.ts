@@ -3849,18 +3849,17 @@ export function registerRoutes(
           "  exit 1",
           "fi",
           "",
-          'mkdir -p "Selected" "Unselected"',
-          "SELECTED_MOVED=0",
-          "UNSELECTED_MOVED=0",
+          'mkdir -p "Selected"',
+          "SELECTED_COPIED=0",
           "",
-          "move_selected() {",
+          "copy_selected() {",
           '  local folder="$1"',
           '  local file="$2"',
           '  if [ -n "$folder" ] && [ "$folder" != "All Photos" ] && [ -f "$folder/$file" ]; then',
           '    mkdir -p "Selected/$folder"',
-          '    mv -n "$folder/$file" "Selected/$folder/" && SELECTED_MOVED=$((SELECTED_MOVED+1))',
+          '    cp -n "$folder/$file" "Selected/$folder/" && SELECTED_COPIED=$((SELECTED_COPIED+1))',
           '  elif [ -f "$file" ]; then',
-          '    mv -n "$file" "Selected/" && SELECTED_MOVED=$((SELECTED_MOVED+1))',
+          '    cp -n "$file" "Selected/" && SELECTED_COPIED=$((SELECTED_COPIED+1))',
           "  fi",
           "}",
           "",
@@ -3870,42 +3869,21 @@ export function registerRoutes(
           const folder = sanitizeScriptPathSegment(p.folderName);
           const file = sanitizeScriptPathSegment(p.originalFilename);
           if (!file) continue;
-          lines.push(`move_selected "${folder}" "${file}"`);
+          lines.push(`copy_selected "${folder}" "${file}"`);
           if (includeRaw) {
             const stem = file.replace(/\.[^.]+$/, "");
             for (const ext of RAW_EXTENSIONS) {
-              lines.push(`move_selected "${folder}" "${stem}.${ext}"`);
-              lines.push(`move_selected "${folder}" "${stem}.${ext.toLowerCase()}"`);
+              lines.push(`copy_selected "${folder}" "${stem}.${ext}"`);
+              lines.push(`copy_selected "${folder}" "${stem}.${ext.toLowerCase()}"`);
             }
           }
         }
 
         lines.push(
           "",
-          'shopt -s nullglob nocaseglob',
-          'for f in *.jpg *.jpeg *.png *.webp *.heic *.cr2 *.cr3 *.nef *.arw *.dng *.raf *.orf *.rw2; do',
-          '  [ -f "$f" ] && mv -n "$f" "Unselected/" && UNSELECTED_MOVED=$((UNSELECTED_MOVED+1))',
-          'done'
-        );
-
-        for (const folder of uniqueFolders) {
-          if (folder === "All Photos") continue;
-          lines.push(
-            `if [ -d "${folder}" ]; then`,
-            `  mkdir -p "Unselected/${folder}"`,
-            `  for f in "${folder}"/*.jpg "${folder}"/*.jpeg "${folder}"/*.png "${folder}"/*.webp "${folder}"/*.heic "${folder}"/*.cr2 "${folder}"/*.cr3 "${folder}"/*.nef "${folder}"/*.arw "${folder}"/*.dng "${folder}"/*.raf "${folder}"/*.orf "${folder}"/*.rw2; do`,
-            `    [ -f "$f" ] && mv -n "$f" "Unselected/${folder}/" && UNSELECTED_MOVED=$((UNSELECTED_MOVED+1))`,
-            "  done",
-            "fi"
-          );
-        }
-
-        lines.push(
-          "",
           'echo "========================================"',
           'echo "EventFold Photo Sorter Complete!"',
-          'echo "Moved to Selected:   $SELECTED_MOVED"',
-          'echo "Moved to Unselected: $UNSELECTED_MOVED"',
+          'echo "Copied to Selected/: $SELECTED_COPIED (originals untouched)"',
           'echo "========================================"'
         );
 
@@ -3946,18 +3924,16 @@ export function registerRoutes(
         "  echo.",
         `  echo Please copy this script INSIDE your Original Photos folder for:`,
         `  echo   "${sanitizeScriptPathSegment(project.title)}"`,
-        "  echo and double-click it again. Nothing was moved!",
+        "  echo and double-click it again. Nothing was copied!",
         "  echo.",
         "  pause",
         "  exit /b 1",
         ")",
         "",
         'if not exist "Selected" mkdir "Selected"',
-        'if not exist "Unselected" mkdir "Unselected"',
         "set /a SEL_COUNT=0",
-        "set /a UNSEL_COUNT=0",
         "",
-        "echo Moving selected photos to Selected folder...",
+        "echo Copying selected photos to Selected folder...",
       );
 
       for (const p of selectedPhotos) {
@@ -3969,13 +3945,13 @@ export function registerRoutes(
           bat.push(
             `if exist "${folder}\\${file}" (`,
             `  if not exist "Selected\\${folder}" mkdir "Selected\\${folder}"`,
-            `  move /Y "${folder}\\${file}" "Selected\\${folder}\\" >nul && set /a SEL_COUNT+=1`,
+            `  copy /Y "${folder}\\${file}" "Selected\\${folder}\\" >nul && set /a SEL_COUNT+=1`,
             `) else if exist "${file}" (`,
-            `  move /Y "${file}" "Selected\\" >nul && set /a SEL_COUNT+=1`,
+            `  copy /Y "${file}" "Selected\\" >nul && set /a SEL_COUNT+=1`,
             ")"
           );
         } else {
-          bat.push(`if exist "${file}" move /Y "${file}" "Selected\\" >nul && set /a SEL_COUNT+=1`);
+          bat.push(`if exist "${file}" copy /Y "${file}" "Selected\\" >nul && set /a SEL_COUNT+=1`);
         }
 
         if (includeRaw) {
@@ -3985,13 +3961,13 @@ export function registerRoutes(
               bat.push(
                 `if exist "${folder}\\${stem}.${ext}" (`,
                 `  if not exist "Selected\\${folder}" mkdir "Selected\\${folder}"`,
-                `  move /Y "${folder}\\${stem}.${ext}" "Selected\\${folder}\\" >nul`,
+                `  copy /Y "${folder}\\${stem}.${ext}" "Selected\\${folder}\\" >nul`,
                 `) else if exist "${stem}.${ext}" (`,
-                `  move /Y "${stem}.${ext}" "Selected\\" >nul`,
+                `  copy /Y "${stem}.${ext}" "Selected\\" >nul`,
                 ")"
               );
             } else {
-              bat.push(`if exist "${stem}.${ext}" move /Y "${stem}.${ext}" "Selected\\" >nul`);
+              bat.push(`if exist "${stem}.${ext}" copy /Y "${stem}.${ext}" "Selected\\" >nul`);
             }
           }
         }
@@ -3999,30 +3975,10 @@ export function registerRoutes(
 
       bat.push(
         "",
-        "echo Moving remaining photos to Unselected folder...",
-        'for %%F in (*.jpg *.jpeg *.png *.webp *.heic *.cr2 *.cr3 *.nef *.arw *.dng *.raf *.orf *.rw2) do (',
-        '  if exist "%%F" move /Y "%%F" "Unselected\\" >nul && set /a UNSEL_COUNT+=1',
-        ")"
-      );
-
-      for (const folder of uniqueFolders) {
-        if (folder === "All Photos") continue;
-        bat.push(
-          `if exist "${folder}\\" (`,
-          `  if not exist "Unselected\\${folder}" mkdir "Unselected\\${folder}"`,
-          `  for %%F in ("${folder}\\*.jpg" "${folder}\\*.jpeg" "${folder}\\*.png" "${folder}\\*.webp" "${folder}\\*.heic" "${folder}\\*.cr2" "${folder}\\*.cr3" "${folder}\\*.nef" "${folder}\\*.arw" "${folder}\\*.dng" "${folder}\\*.raf" "${folder}\\*.orf" "${folder}\\*.rw2") do (`,
-          `    if exist "%%~F" move /Y "%%~F" "Unselected\\${folder}\\" >nul && set /a UNSEL_COUNT+=1`,
-          "  )",
-          ")"
-        );
-      }
-
-      bat.push(
-        "",
         "echo.",
         "echo ========================================================",
-        "echo   Done! Moved %SEL_COUNT% photo(s) to Selected\\",
-        "echo   Moved %UNSEL_COUNT% photo(s) to Unselected\\",
+        "echo   Done! Copied %SEL_COUNT% photo(s) to Selected\\",
+        "echo   (Original photos remain untouched)",
         "echo ========================================================",
         "pause"
       );
