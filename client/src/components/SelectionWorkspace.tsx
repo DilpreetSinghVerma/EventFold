@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import {
+  ArrowRight,
   Check,
   CheckCircle2,
   Copy,
@@ -27,6 +28,7 @@ import {
   Lock,
   MessageCircle,
   Plus,
+  Share2,
   Trash2,
   Unlock,
   Upload,
@@ -144,8 +146,8 @@ export function SelectionWorkspace({
 
   const [activeFolderTab, setActiveFolderTab] = useState('All');
   const [filterMode, setFilterMode] = useState<'all' | 'selected' | 'unselected'>('all');
+  const [workspaceStep, setWorkspaceStep] = useState<'upload' | 'share' | 'sort'>('upload');
   const [copiedLink, setCopiedLink] = useState(false);
-  const [scriptModalOpen, setScriptModalOpen] = useState(false);
   const [includeRaw, setIncludeRaw] = useState(true);
   const [clearingPreviews, setClearingPreviews] = useState(false);
 
@@ -184,6 +186,14 @@ export function SelectionWorkspace({
       setActiveProject(data.project);
       setPhotos(data.photos || []);
       setActiveFolderTab('All');
+      const fetchedPhotos: SelectionPhotoItem[] = data.photos || [];
+      if (data.project?.status === 'finalized') {
+        setWorkspaceStep('sort');
+      } else if (fetchedPhotos.length > 0) {
+        setWorkspaceStep('share');
+      } else {
+        setWorkspaceStep('upload');
+      }
     } finally {
       setLoadingPhotos(false);
     }
@@ -469,30 +479,22 @@ export function SelectionWorkspace({
   };
 
   return (
-    <div className="space-y-6 pb-20">
-      {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-bold mb-1.5">Photo Selection Studio</h1>
-          <p className="text-white/45 text-sm">
-            Upload compressed event folders, let couples pick favorites online, and sort originals in 1 click.
-          </p>
-        </div>
-        <Button
-          onClick={() => setCreateOpen(true)}
-          className="h-11 px-6 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold text-xs gap-2 shadow-lg shadow-primary/20 shrink-0"
-        >
-          <Plus className="w-4 h-4" /> New Selection Event
-        </Button>
-      </div>
-
-      <div className="grid lg:grid-cols-12 gap-6">
-        {/* Left Sidebar: Projects List */}
+    <div className="space-y-6 pb-20 pt-4">
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        {/* Left Sidebar: Clean Event Switcher */}
         <aside className="lg:col-span-4 space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-[11px] font-black uppercase tracking-widest text-white/40">
-              Your Selection Events ({projects.length})
+            <h2 className="text-xs font-black uppercase tracking-widest text-white/45">
+              Events ({projects.length})
             </h2>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setCreateOpen(true)}
+              className="h-8 px-3 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/30 text-purple-200 font-bold text-xs gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" /> New Event
+            </Button>
           </div>
 
           {loadingProjects ? (
@@ -502,23 +504,23 @@ export function SelectionWorkspace({
           ) : projects.length === 0 ? (
             <Card className="glass border-dashed border-white/10 p-6 text-center rounded-2xl space-y-3">
               <FolderOpen className="w-10 h-10 text-white/20 mx-auto" />
-              <p className="text-sm font-bold text-white/80">No Photo Selection Events Yet</p>
+              <p className="text-sm font-bold text-white/85">No Selection Events Yet</p>
               <p className="text-xs text-white/45 leading-relaxed">
-                Create an event, drop event folders (compressed ~95% automatically), send the link to your couple, and sort your original files with one `.bat` click.
+                Create an event, upload compressed folders, and let couples pick favorites online.
               </p>
               <Button onClick={() => setCreateOpen(true)} className="rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold h-10 px-5">
                 Create First Event
               </Button>
             </Card>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {projects.map((p) => {
                 const isActive = p.id === activeProjectId;
                 return (
                   <div
                     key={p.id}
                     onClick={() => setActiveProjectId(p.id)}
-                    className={`glass rounded-2xl p-4 border cursor-pointer transition-all ${
+                    className={`glass rounded-2xl p-3.5 border cursor-pointer transition-all ${
                       isActive
                         ? 'border-primary bg-primary/10 shadow-lg shadow-primary/10'
                         : 'border-white/10 hover:border-white/25 bg-white/[0.02]'
@@ -528,7 +530,7 @@ export function SelectionWorkspace({
                       <div className="min-w-0">
                         <h3 className="font-bold text-sm text-white truncate">{p.title}</h3>
                         {p.clientName && (
-                          <p className="text-[11px] text-white/50 truncate">{p.clientName}</p>
+                          <p className="text-[11px] text-white/45 truncate">{p.clientName}</p>
                         )}
                       </div>
                       <span
@@ -538,11 +540,11 @@ export function SelectionWorkspace({
                             : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
                         }`}
                       >
-                        {p.status === 'finalized' ? 'Finalized ✓' : 'In Progress'}
+                        {p.status === 'finalized' ? 'Done ✓' : 'Active'}
                       </span>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between text-[11px] text-white/55">
+                    <div className="mt-2.5 flex items-center justify-between text-[11px] text-white/55">
                       <span>
                         <strong className="text-white">{p.selectedCount}</strong> / {p.totalPhotos} selected
                       </span>
@@ -553,7 +555,7 @@ export function SelectionWorkspace({
                           handleDeleteProject(p.id);
                         }}
                         className="text-white/30 hover:text-red-400 p-1 rounded"
-                        title="Delete project"
+                        title="Delete event"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -565,21 +567,27 @@ export function SelectionWorkspace({
           )}
         </aside>
 
-        {/* Right Main Panel: Selected Project Workspace */}
-        <section className="lg:col-span-8 space-y-6">
+        {/* Right Main Panel: Clean 3-Step Guided Workspace */}
+        <section className="lg:col-span-8 space-y-5">
           {!activeProject ? (
-            <div className="glass rounded-3xl border border-white/10 p-12 text-center">
-              <ImagePlus className="w-12 h-12 text-white/15 mx-auto mb-3" />
-              <p className="text-white/50 text-sm">Select or create an event project to upload photos.</p>
+            <div className="glass rounded-3xl border border-white/10 p-12 text-center space-y-3">
+              <ImagePlus className="w-12 h-12 text-white/15 mx-auto" />
+              <h3 className="text-lg font-bold">Start a Photo Selection Event</h3>
+              <p className="text-white/45 text-xs max-w-md mx-auto">
+                1. Upload event photos (auto-compressed ~95%) → 2. Share link with your client → 3. Download 1-click original photo sorter.
+              </p>
+              <Button onClick={() => setCreateOpen(true)} className="rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold h-10 px-5 mt-2">
+                <Plus className="w-4 h-4 mr-1.5" /> New Selection Event
+              </Button>
             </div>
           ) : (
             <>
-              {/* Project Action Header */}
-              <div className="glass rounded-3xl border border-white/10 p-5 sm:p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              {/* Compact Event Summary + 3-Step Switcher */}
+              <div className="glass rounded-3xl border border-white/10 p-5 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-2xl font-display font-bold">{activeProject.title}</h2>
+                      <h2 className="text-xl sm:text-2xl font-display font-bold">{activeProject.title}</h2>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                           activeProject.status === 'finalized'
@@ -597,37 +605,12 @@ export function SelectionWorkspace({
                     </div>
                     <p className="text-xs text-white/50 mt-1">
                       <strong className="text-white">{selectedCount}</strong> of{' '}
-                      <strong className="text-white">{photos.length}</strong> photos selected
-                      {activeProject.maxSelections ? ` (Target limit: ${activeProject.maxSelections})` : ''}
+                      <strong className="text-white">{photos.length}</strong> selected
+                      {activeProject.maxSelections ? ` · Target: ${activeProject.maxSelections}` : ''}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        navigator.clipboard.writeText(clientShareUrl);
-                        setCopiedLink(true);
-                        toast({ title: 'Client selection link copied!' });
-                        setTimeout(() => setCopiedLink(false), 2000);
-                      }}
-                      className="h-9 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold gap-1.5"
-                    >
-                      {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                      {copiedLink ? 'Copied' : 'Copy Client Link'}
-                    </Button>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={openWhatsAppClientShare}
-                      className="h-9 rounded-xl bg-[#25d366] hover:bg-[#20bd5a] text-white text-xs font-bold gap-1.5"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 fill-current" /> Send on WhatsApp
-                    </Button>
-
+                  <div className="flex items-center gap-2 shrink-0">
                     <Link href={`/select/${activeProject.id}`}>
                       <Button
                         type="button"
@@ -635,7 +618,7 @@ export function SelectionWorkspace({
                         size="sm"
                         className="h-9 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold gap-1.5"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" /> Open Link
+                        <ExternalLink className="w-3.5 h-3.5" /> Preview
                       </Button>
                     </Link>
 
@@ -659,248 +642,390 @@ export function SelectionWorkspace({
                   </div>
                 </div>
 
-                {/* Download Sorter Script & R2 Cleanup Bar */}
-                <div className="rounded-2xl bg-gradient-to-r from-emerald-500/15 via-emerald-500/5 to-primary/10 border border-emerald-500/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <p className="text-xs font-black uppercase tracking-widest text-emerald-300 flex items-center gap-1.5">
-                      <FileCode2 className="w-4 h-4" /> Sort Original High-Res / RAW Photos Locally
-                    </p>
-                    <p className="text-xs text-white/65">
-                      Download the tiny sorter script, paste it inside your original photos folder, and double-click — it moves originals into <strong>Selected/</strong> and <strong>Unselected/</strong> folders instantly.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {hasCloudPreviews && activeProject.status === 'finalized' && (
+                {/* Simple 3-Step Tabs */}
+                <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl bg-black/40 border border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceStep('upload')}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      workspaceStep === 'upload'
+                        ? 'bg-primary text-white shadow-lg shadow-primary/25'
+                        : 'text-white/55 hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">1. Upload ({photos.length})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceStep('share')}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      workspaceStep === 'share'
+                        ? 'bg-primary text-white shadow-lg shadow-primary/25'
+                        : 'text-white/55 hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">2. Share Link</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceStep('sort')}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      workspaceStep === 'sort'
+                        ? 'bg-emerald-500 text-black shadow-lg shadow-emerald-500/25'
+                        : 'text-white/55 hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    <FileCode2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">3. Sort ({selectedCount})</span>
+                  </button>
+                </div>
+
+                {/* Step 1: Upload Photos */}
+                {workspaceStep === 'upload' && (
+                  <div className="rounded-2xl bg-white/[0.02] border border-white/10 p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold flex items-center gap-2">
+                          <FolderPlus className="w-4 h-4 text-primary" /> Add Event Photos
+                        </h3>
+                        <p className="text-xs text-white/45">
+                          Auto-compressed in browser (~95% smaller) while keeping exact filenames.
+                        </p>
+                      </div>
+                      {photos.length > 0 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setWorkspaceStep('share')}
+                          className="text-xs text-primary hover:text-primary hover:bg-primary/10 font-bold gap-1 self-start sm:self-auto"
+                        >
+                          Next: Share with Client <ArrowRight className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-[10px] font-bold uppercase tracking-widest text-white/40">
+                        Select Folder / Event
+                      </Label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {FOLDER_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setFolderName(preset)}
+                            className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                              folderName === preset
+                                ? 'bg-primary text-white border-primary'
+                                : 'bg-white/5 text-white/55 hover:text-white border-white/10'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                      <Input
+                        value={folderName}
+                        onChange={(e) => setFolderName(e.target.value)}
+                        placeholder="Or type custom folder name (e.g. Ring Ceremony)"
+                        className="h-9 bg-white/5 border-white/10 rounded-xl text-xs max-w-xs"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-2.5 pt-1">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => handleFilesSelected(e.target.files, false)}
+                      />
+                      <input
+                        ref={folderInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        {...({ webkitdirectory: '', directory: '' } as any)}
+                        className="hidden"
+                        onChange={(e) => handleFilesSelected(e.target.files, true)}
+                      />
+
+                      <Button
+                        type="button"
+                        disabled={uploading}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="h-11 px-5 rounded-xl bg-primary hover:bg-primary/90 font-bold text-xs gap-2"
+                      >
+                        {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                        Select Photos into &ldquo;{folderName || 'All Photos'}&rdquo;
+                      </Button>
+
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={clearingPreviews}
-                        onClick={handleClearCloudPreviews}
-                        className="h-11 px-4 rounded-xl border-white/15 bg-white/5 hover:bg-red-500/15 hover:border-red-500/35 text-white text-xs font-bold gap-1.5"
+                        disabled={uploading}
+                        onClick={() => folderInputRef.current?.click()}
+                        className="h-11 px-5 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-white font-bold text-xs gap-2"
                       >
-                        {clearingPreviews ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5 text-amber-400" />}
-                        Free Cloud Space
+                        <FolderOpen className="w-4 h-4 text-[#FF9933]" />
+                        Upload Whole Folder
                       </Button>
-                    )}
-                    <Button
-                      type="button"
-                      disabled={selectedCount === 0}
-                      onClick={() => setScriptModalOpen(true)}
-                      className="h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-2 shrink-0 disabled:opacity-40"
-                    >
-                      <Download className="w-4 h-4" /> Download Sorter Script ({selectedCount})
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Upload Photos by Event Folder */}
-              <div className="glass rounded-3xl border border-white/10 p-5 sm:p-6 space-y-4">
-                <div>
-                  <h3 className="text-sm font-bold flex items-center gap-2">
-                    <FolderPlus className="w-4 h-4 text-primary" /> Upload Compressed Event Photos
-                  </h3>
-                  <p className="text-xs text-white/45">
-                    Photos are auto-compressed in your browser (~95% smaller) while keeping exact filenames for sorting.
-                  </p>
-                </div>
-
-                {/* Folder Presets + Custom Folder Name */}
-                <div className="space-y-2.5">
-                  <Label className="text-[11px] font-bold uppercase tracking-widest text-white/40">
-                    Event / Folder Name
-                  </Label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {FOLDER_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setFolderName(preset)}
-                        className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
-                          folderName === preset
-                            ? 'bg-primary text-white border-primary'
-                            : 'bg-white/5 text-white/55 hover:text-white border-white/10'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                  <Input
-                    value={folderName}
-                    onChange={(e) => setFolderName(e.target.value)}
-                    placeholder="Or type custom folder name (e.g. Ring Ceremony)"
-                    className="h-10 bg-white/5 border-white/10 rounded-xl text-sm max-w-sm"
-                  />
-                </div>
-
-                <div className="flex flex-wrap gap-3 pt-1">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={(e) => handleFilesSelected(e.target.files, false)}
-                  />
-                  <input
-                    ref={folderInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    {...({ webkitdirectory: '', directory: '' } as any)}
-                    className="hidden"
-                    onChange={(e) => handleFilesSelected(e.target.files, true)}
-                  />
-
-                  <Button
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="h-11 px-5 rounded-xl bg-primary hover:bg-primary/90 font-bold text-xs gap-2"
-                  >
-                    {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                    Select Photos into &ldquo;{folderName || 'All Photos'}&rdquo;
-                  </Button>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={uploading}
-                    onClick={() => folderInputRef.current?.click()}
-                    className="h-11 px-5 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-white font-bold text-xs gap-2"
-                  >
-                    <FolderOpen className="w-4 h-4 text-[#FF9933]" />
-                    Upload Whole Folder
-                  </Button>
-                </div>
-
-                {uploadProgress && (
-                  <div className="rounded-xl bg-black/50 border border-primary/30 p-3.5 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-primary">
-                        Compressing &amp; Uploading {uploadProgress.done} / {uploadProgress.total}...
-                      </span>
-                      <span className="text-emerald-400 font-mono">
-                        Saved {formatBytes(uploadProgress.savedBytes)}
-                      </span>
                     </div>
-                    <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full bg-primary transition-all duration-300"
-                        style={{ width: `${Math.round((uploadProgress.done / uploadProgress.total) * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
 
-              {/* Photos Grid */}
-              <div className="glass rounded-3xl border border-white/10 p-5 sm:p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {folderNames.map((fn) => {
-                      const count = fn === 'All' ? photos.length : folderCounts.get(fn) || 0;
-                      return (
-                        <button
-                          key={fn}
-                          type="button"
-                          onClick={() => setActiveFolderTab(fn)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                            activeFolderTab === fn
-                              ? 'bg-white/15 text-white border-white/30'
-                              : 'bg-white/[0.03] text-white/50 hover:text-white border-white/5'
-                          }`}
-                        >
-                          {fn} ({count})
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {(['all', 'selected', 'unselected'] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setFilterMode(m)}
-                        className={`px-3 py-1 rounded-lg text-[11px] font-bold capitalize border ${
-                          filterMode === m
-                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
-                            : 'bg-white/5 text-white/45 hover:text-white border-white/10'
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {loadingPhotos ? (
-                  <div className="py-16 flex justify-center">
-                    <Loader2 className="w-7 h-7 animate-spin text-primary" />
-                  </div>
-                ) : filteredPhotos.length === 0 ? (
-                  <div className="py-16 text-center text-white/40 text-sm">
-                    {photos.length === 0
-                      ? 'Upload event photos above so your client can start selecting.'
-                      : 'No photos match this filter.'}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                    {filteredPhotos.map((photo) => (
-                      <div
-                        key={photo.id}
-                        className={`group relative rounded-xl overflow-hidden border bg-black/50 ${
-                          photo.isSelected === 1 ? 'border-emerald-500 ring-1 ring-emerald-500/40' : 'border-white/10'
-                        }`}
-                      >
-                        <div className="aspect-square overflow-hidden flex items-center justify-center bg-white/[0.03]">
-                          {photo.filePath ? (
-                            <img
-                              src={photo.filePath}
-                              alt={photo.originalFilename}
-                              className="w-full h-full object-cover"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <span className="text-[10px] text-white/35 px-2 text-center">
-                              Cloud preview cleared
-                            </span>
-                          )}
+                    {uploadProgress && (
+                      <div className="rounded-xl bg-black/50 border border-primary/30 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-primary">
+                            Compressing &amp; Uploading {uploadProgress.done} / {uploadProgress.total}...
+                          </span>
+                          <span className="text-emerald-400 font-mono">
+                            Saved {formatBytes(uploadProgress.savedBytes)}
+                          </span>
                         </div>
-
-                        {photo.isSelected === 1 && (
-                          <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-500 text-black text-[10px] font-black flex items-center gap-1 shadow">
-                            <Heart className="w-2.5 h-2.5 fill-current" /> Selected
-                          </div>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePhoto(photo.id)}
-                          className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-black/75 hover:bg-red-500 text-white/75 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
-                          title="Remove photo"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <div className="p-2 bg-black/80 border-t border-white/5 space-y-0.5">
-                          <p className="text-[11px] font-mono text-white/85 truncate" title={photo.originalFilename}>
-                            {photo.originalFilename}
-                          </p>
-                          <p className="text-[10px] text-white/40 truncate">{photo.folderName}</p>
-                          {photo.clientNote && (
-                            <p className="text-[10px] text-amber-300 truncate" title={photo.clientNote}>
-                              Note: {photo.clientNote}
-                            </p>
-                          )}
+                        <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full bg-primary transition-all duration-300"
+                            style={{ width: `${Math.round((uploadProgress.done / uploadProgress.total) * 100)}%` }}
+                          />
                         </div>
                       </div>
-                    ))}
+                    )}
+                  </div>
+                )}
+
+                {/* Step 2: Share with Client */}
+                {workspaceStep === 'share' && (
+                  <div className="rounded-2xl bg-white/[0.02] border border-white/10 p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold flex items-center gap-2">
+                          <Share2 className="w-4 h-4 text-primary" /> Send Gallery Link to Couple
+                        </h3>
+                        <p className="text-xs text-white/45">
+                          Client taps hearts on their favorite photos and submits when done.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setWorkspaceStep('sort')}
+                        className="text-xs text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 font-bold gap-1 self-start sm:self-auto"
+                      >
+                        Next: Sort Originals <ArrowRight className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <div className="flex-1 h-11 px-3.5 rounded-xl bg-black/40 border border-white/10 flex items-center text-xs font-mono text-white/70 truncate">
+                        {clientShareUrl}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          navigator.clipboard.writeText(clientShareUrl);
+                          setCopiedLink(true);
+                          toast({ title: 'Client selection link copied!' });
+                          setTimeout(() => setCopiedLink(false), 2000);
+                        }}
+                        className="h-11 px-4 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold gap-1.5 shrink-0"
+                      >
+                        {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                        {copiedLink ? 'Copied' : 'Copy Link'}
+                      </Button>
+                      <Button
+                        type="button"
+                        onClick={openWhatsAppClientShare}
+                        className="h-11 px-5 rounded-xl bg-[#25d366] hover:bg-[#20bd5a] text-white text-xs font-bold gap-1.5 shrink-0"
+                      >
+                        <MessageCircle className="w-4 h-4 fill-current" /> Send on WhatsApp
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Step 3: Download 1-Click Sorter & Free Cloud Space */}
+                {workspaceStep === 'sort' && (
+                  <div className="rounded-2xl bg-gradient-to-br from-emerald-500/10 via-transparent to-primary/10 border border-emerald-500/25 p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <h3 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
+                          <FileCode2 className="w-4 h-4" /> Sort Original High-Res / RAW Photos Locally
+                        </h3>
+                        <p className="text-xs text-white/60 leading-relaxed">
+                          1. Download the script → 2. Paste it inside your original photos folder → 3. Double-click to move picks into <strong>Selected/</strong> &amp; <strong>Unselected/</strong>.
+                        </p>
+                      </div>
+                      {hasCloudPreviews && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={clearingPreviews}
+                          onClick={handleClearCloudPreviews}
+                          className="h-9 px-3.5 rounded-xl border-white/15 bg-white/5 hover:bg-red-500/15 hover:border-red-500/35 text-white text-xs font-bold gap-1.5 shrink-0"
+                        >
+                          {clearingPreviews ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5 text-amber-400" />}
+                          Free Cloud Space
+                        </Button>
+                      )}
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs text-white/75 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeRaw}
+                        onChange={(e) => setIncludeRaw(e.target.checked)}
+                        className="h-4 w-4 accent-emerald-500 rounded"
+                      />
+                      <span>Also move matching RAW files (.CR2, .CR3, .NEF, .ARW, .DNG, .RAF)</span>
+                    </label>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Button
+                        type="button"
+                        disabled={selectedCount === 0}
+                        onClick={() => downloadSorterScript('bat')}
+                        className="h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-2 disabled:opacity-40"
+                      >
+                        <Download className="w-4 h-4" /> Windows Sorter (.bat)
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={selectedCount === 0}
+                        onClick={() => downloadSorterScript('sh')}
+                        className="h-11 px-5 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-white font-bold text-xs gap-2 disabled:opacity-40"
+                      >
+                        <Download className="w-4 h-4" /> Mac Script (.command)
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={selectedCount === 0}
+                        onClick={() => downloadSorterScript('txt')}
+                        className="h-11 px-3 rounded-xl text-xs text-white/55 hover:text-white disabled:opacity-40"
+                      >
+                        List (.txt)
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>
+
+              {/* Clean Photos Grid (only shown when photos exist) */}
+              {photos.length > 0 && (
+                <div className="glass rounded-3xl border border-white/10 p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {folderNames.map((fn) => {
+                        const count = fn === 'All' ? photos.length : folderCounts.get(fn) || 0;
+                        return (
+                          <button
+                            key={fn}
+                            type="button"
+                            onClick={() => setActiveFolderTab(fn)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                              activeFolderTab === fn
+                                ? 'bg-white/15 text-white border-white/30'
+                                : 'bg-white/[0.03] text-white/50 hover:text-white border-white/5'
+                            }`}
+                          >
+                            {fn} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {(['all', 'selected', 'unselected'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setFilterMode(m)}
+                          className={`px-3 py-1 rounded-lg text-[11px] font-bold capitalize border ${
+                            filterMode === m
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
+                              : 'bg-white/5 text-white/45 hover:text-white border-white/10'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {loadingPhotos ? (
+                    <div className="py-12 flex justify-center">
+                      <Loader2 className="w-7 h-7 animate-spin text-primary" />
+                    </div>
+                  ) : filteredPhotos.length === 0 ? (
+                    <div className="py-12 text-center text-white/40 text-sm">
+                      No photos match this filter.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                      {filteredPhotos.map((photo) => (
+                        <div
+                          key={photo.id}
+                          className={`group relative rounded-xl overflow-hidden border bg-black/50 ${
+                            photo.isSelected === 1 ? 'border-emerald-500 ring-1 ring-emerald-500/40' : 'border-white/10'
+                          }`}
+                        >
+                          <div className="aspect-square overflow-hidden flex items-center justify-center bg-white/[0.03]">
+                            {photo.filePath ? (
+                              <img
+                                src={photo.filePath}
+                                alt={photo.originalFilename}
+                                className="w-full h-full object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <span className="text-[10px] text-white/35 px-2 text-center">
+                                Cloud preview cleared
+                              </span>
+                            )}
+                          </div>
+
+                          {photo.isSelected === 1 && (
+                            <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-500 text-black text-[10px] font-black flex items-center gap-1 shadow">
+                              <Heart className="w-2.5 h-2.5 fill-current" /> Selected
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePhoto(photo.id)}
+                            className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-black/75 hover:bg-red-500 text-white/75 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                            title="Remove photo"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <div className="p-2 bg-black/80 border-t border-white/5 space-y-0.5">
+                            <p className="text-[11px] font-mono text-white/85 truncate" title={photo.originalFilename}>
+                              {photo.originalFilename}
+                            </p>
+                            <p className="text-[10px] text-white/40 truncate">{photo.folderName}</p>
+                            {photo.clientNote && (
+                              <p className="text-[10px] text-amber-300 truncate" title={photo.clientNote}>
+                                Note: {photo.clientNote}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
         </section>
@@ -981,68 +1106,6 @@ export function SelectionWorkspace({
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Download Sorter Script Guide Dialog */}
-      <Dialog open={scriptModalOpen} onOpenChange={setScriptModalOpen}>
-        <DialogContent className="sm:max-w-lg bg-[#0a0a0d] border-white/10 text-white rounded-3xl p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold flex items-center gap-2">
-              <FileCode2 className="w-5 h-5 text-emerald-400" /> Download Original Photo Sorter
-            </DialogTitle>
-            <DialogDescription className="text-xs text-white/50">
-              Sort your full-resolution original &amp; RAW photos locally without downloading gigabytes from the cloud.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-5 pt-2">
-            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 space-y-2 text-xs text-white/75 leading-relaxed">
-              <p className="font-bold text-white uppercase tracking-wider text-[11px]">How to use (3 quick steps):</p>
-              <ol className="list-decimal list-inside space-y-1.5">
-                <li>Download the sorter script below (Windows <code className="text-emerald-300">.bat</code> or Mac <code className="text-emerald-300">.command</code>).</li>
-                <li>Copy &amp; paste the file inside your <strong>Original Photos folder</strong> (or parent event folder).</li>
-                <li>Double-click it — it creates <strong>Selected/</strong> and <strong>Unselected/</strong> folders and moves your original files automatically!</li>
-              </ol>
-            </div>
-
-            <label className="flex items-center gap-2.5 text-xs text-white/80 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeRaw}
-                onChange={(e) => setIncludeRaw(e.target.checked)}
-                className="h-4 w-4 accent-emerald-500 rounded"
-              />
-              <span>Also move matching RAW files (.CR2, .CR3, .NEF, .ARW, .DNG, .RAF)</span>
-            </label>
-
-            <div className="grid sm:grid-cols-2 gap-3">
-              <Button
-                type="button"
-                onClick={() => downloadSorterScript('bat')}
-                className="h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-2"
-              >
-                <Download className="w-4 h-4" /> Windows Sorter (.bat)
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => downloadSorterScript('sh')}
-                className="h-12 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-white font-bold text-xs gap-2"
-              >
-                <Download className="w-4 h-4" /> Mac Script (.command)
-              </Button>
-            </div>
-
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => downloadSorterScript('txt')}
-              className="w-full h-9 rounded-xl text-xs text-white/55 hover:text-white"
-            >
-              Or download plain filenames list (.txt)
-            </Button>
-          </div>
         </DialogContent>
       </Dialog>
     </div>

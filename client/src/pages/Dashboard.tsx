@@ -1327,6 +1327,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
       )}
 
 
+      {activeToolTab === 'albums' && (
       <header className="max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
@@ -1422,6 +1423,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
           </div>
         </div>
       </header>
+      )}
 
       <main className="max-w-7xl mx-auto px-4 md:px-8 pt-2">
         {activeToolTab === 'selection' ? (
