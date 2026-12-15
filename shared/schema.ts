@@ -175,6 +175,8 @@ export const selectionProjects = pgTable("selection_projects", {
   maxSelections: integer("max_selections"),
   status: varchar("status", { length: 20 }).notNull().default('active'), // 'active' | 'finalized'
   finalizedAt: timestamp("finalized_at"),
+  previewsExpireAt: timestamp("previews_expire_at"),
+  previewsClearedAt: timestamp("previews_cleared_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

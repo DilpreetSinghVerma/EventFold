@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useRoute } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,8 +19,11 @@ import {
   Loader2,
   Lock,
   MessageCircle,
+  RotateCcw,
   Sparkles,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 
 interface PublicProject {
@@ -66,6 +69,27 @@ export default function ClientSelection() {
   const [activeFolder, setActiveFolder] = useState('All');
   const [filterMode, setFilterMode] = useState<'all' | 'selected' | 'unselected'>('all');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const dragStateRef = useRef<{
+    isDragging: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    pinchStartDist: number | null;
+    pinchStartScale: number;
+  }>({
+    isDragging: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    pinchStartDist: null,
+    pinchStartScale: 1,
+  });
   const [noteDraft, setNoteDraft] = useState('');
   const [savingNote, setSavingNote] = useState(false);
 
@@ -144,7 +168,31 @@ export default function ClientSelection() {
     if (lightboxPhoto) {
       setNoteDraft(lightboxPhoto.clientNote || '');
     }
+    setZoomScale(1);
+    setPanOffset({ x: 0, y: 0 });
   }, [lightboxPhoto?.id]);
+
+  const resetZoom = () => {
+    setZoomScale(1);
+    setPanOffset({ x: 0, y: 0 });
+  };
+
+  const adjustZoom = (delta: number) => {
+    setZoomScale((prev) => {
+      const next = Math.min(3.5, Math.max(1, Number((prev + delta).toFixed(2))));
+      if (next === 1) setPanOffset({ x: 0, y: 0 });
+      return next;
+    });
+  };
+
+  const toggleTapZoom = () => {
+    if (zoomScale > 1.05) {
+      resetZoom();
+    } else {
+      setZoomScale(2.2);
+      setPanOffset({ x: 0, y: 0 });
+    }
+  };
 
   const toggleSelectPhoto = useCallback(
     async (photo: PublicPhoto) => {
@@ -536,18 +584,53 @@ export default function ClientSelection() {
                 {lightboxPhoto.folderName} · {lightboxIndex + 1} of {filteredPhotos.length}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="flex items-center bg-white/10 rounded-xl p-0.5 border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => adjustZoom(-0.5)}
+                  disabled={zoomScale <= 1}
+                  className="h-8 w-8 rounded-lg flex items-center justify-center text-white/80 hover:text-white disabled:opacity-35 cursor-pointer"
+                  title="Zoom out"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <span className="text-[11px] font-mono text-white/80 px-1.5 min-w-[40px] text-center">
+                  {Math.round(zoomScale * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => adjustZoom(0.6)}
+                  disabled={zoomScale >= 3.5}
+                  className="h-8 w-8 rounded-lg flex items-center justify-center text-white/80 hover:text-white disabled:opacity-35 cursor-pointer"
+                  title="Zoom in"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                {zoomScale > 1 && (
+                  <button
+                    type="button"
+                    onClick={resetZoom}
+                    className="h-8 w-8 rounded-lg flex items-center justify-center text-amber-300 hover:text-amber-200 cursor-pointer"
+                    title="Reset zoom"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
               <Button
                 type="button"
                 onClick={() => toggleSelectPhoto(lightboxPhoto)}
-                className={`h-10 px-4 rounded-xl font-bold text-xs gap-1.5 ${
+                className={`h-10 px-3 sm:px-4 rounded-xl font-bold text-xs gap-1.5 ${
                   lightboxPhoto.isSelected === 1
                     ? 'bg-emerald-500 hover:bg-emerald-400 text-black'
                     : 'bg-white/10 hover:bg-white/20 text-white'
                 }`}
               >
                 <Heart className={`w-4 h-4 ${lightboxPhoto.isSelected === 1 ? 'fill-current' : ''}`} />
-                {lightboxPhoto.isSelected === 1 ? 'Selected' : 'Select Photo'}
+                <span className="hidden sm:inline">{lightboxPhoto.isSelected === 1 ? 'Selected' : 'Select Photo'}</span>
+                <span className="sm:hidden">{lightboxPhoto.isSelected === 1 ? 'Picked' : 'Select'}</span>
               </Button>
               <Button
                 type="button"
@@ -560,8 +643,73 @@ export default function ClientSelection() {
             </div>
           </div>
 
-          <div className="flex-1 relative flex items-center justify-center p-4 overflow-hidden">
-            {lightboxIndex > 0 && (
+          <div
+            className="flex-1 relative flex items-center justify-center p-2 sm:p-4 overflow-hidden touch-none select-none"
+            onTouchStart={(e) => {
+              if (e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                dragStateRef.current.pinchStartDist = Math.hypot(dx, dy);
+                dragStateRef.current.pinchStartScale = zoomScale;
+                dragStateRef.current.isDragging = false;
+              } else if (e.touches.length === 1) {
+                dragStateRef.current.isDragging = true;
+                dragStateRef.current.moved = false;
+                dragStateRef.current.startX = e.touches[0].clientX;
+                dragStateRef.current.startY = e.touches[0].clientY;
+                dragStateRef.current.originX = panOffset.x;
+                dragStateRef.current.originY = panOffset.y;
+              }
+            }}
+            onTouchMove={(e) => {
+              if (e.touches.length === 2 && dragStateRef.current.pinchStartDist) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.hypot(dx, dy);
+                const nextScale = Math.min(
+                  3.5,
+                  Math.max(1, Number((dragStateRef.current.pinchStartScale * (dist / dragStateRef.current.pinchStartDist)).toFixed(2)))
+                );
+                setZoomScale(nextScale);
+                if (nextScale === 1) setPanOffset({ x: 0, y: 0 });
+              } else if (e.touches.length === 1 && dragStateRef.current.isDragging && zoomScale > 1) {
+                const dx = e.touches[0].clientX - dragStateRef.current.startX;
+                const dy = e.touches[0].clientY - dragStateRef.current.startY;
+                if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragStateRef.current.moved = true;
+                setPanOffset({
+                  x: dragStateRef.current.originX + dx,
+                  y: dragStateRef.current.originY + dy,
+                });
+              }
+            }}
+            onTouchEnd={() => {
+              dragStateRef.current.pinchStartDist = null;
+              dragStateRef.current.isDragging = false;
+            }}
+            onMouseDown={(e) => {
+              if (zoomScale <= 1) return;
+              dragStateRef.current.isDragging = true;
+              dragStateRef.current.moved = false;
+              dragStateRef.current.startX = e.clientX;
+              dragStateRef.current.startY = e.clientY;
+              dragStateRef.current.originX = panOffset.x;
+              dragStateRef.current.originY = panOffset.y;
+            }}
+            onMouseMove={(e) => {
+              if (!dragStateRef.current.isDragging || zoomScale <= 1) return;
+              const dx = e.clientX - dragStateRef.current.startX;
+              const dy = e.clientY - dragStateRef.current.startY;
+              if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragStateRef.current.moved = true;
+              setPanOffset({
+                x: dragStateRef.current.originX + dx,
+                y: dragStateRef.current.originY + dy,
+              });
+            }}
+            onMouseUp={() => {
+              dragStateRef.current.isDragging = false;
+            }}
+          >
+            {lightboxIndex > 0 && zoomScale === 1 && (
               <button
                 type="button"
                 onClick={() => setLightboxIndex(lightboxIndex - 1)}
@@ -574,10 +722,29 @@ export default function ClientSelection() {
             <img
               src={lightboxPhoto.filePath}
               alt={lightboxPhoto.originalFilename}
-              className="max-h-full max-w-full object-contain rounded-lg select-none"
+              onClick={() => {
+                if (dragStateRef.current.moved) {
+                  dragStateRef.current.moved = false;
+                  return;
+                }
+                toggleTapZoom();
+              }}
+              draggable={false}
+              style={{
+                transform: `translate3d(${panOffset.x}px, ${panOffset.y}px, 0) scale(${zoomScale})`,
+              }}
+              className={`max-h-full max-w-full object-contain rounded-lg select-none transition-transform duration-150 ${
+                zoomScale > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+              }`}
             />
 
-            {lightboxIndex < filteredPhotos.length - 1 && (
+            {zoomScale === 1 && (
+              <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 border border-white/10 text-[10px] text-white/70 backdrop-blur-md">
+                Tap or pinch photo to zoom
+              </div>
+            )}
+
+            {lightboxIndex < filteredPhotos.length - 1 && zoomScale === 1 && (
               <button
                 type="button"
                 onClick={() => setLightboxIndex(lightboxIndex + 1)}

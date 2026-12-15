@@ -43,6 +43,8 @@ interface SelectionProjectSummary {
   maxSelections: number | null;
   status: 'active' | 'finalized';
   finalizedAt: string | null;
+  previewsExpireAt?: string | null;
+  previewsClearedAt?: string | null;
   createdAt: string;
   totalPhotos: number;
   selectedCount: number;
@@ -114,6 +116,17 @@ async function compressPhotoForSelection(file: File): Promise<{ blob: Blob; orig
 function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatExpiryCountdown(iso?: string | null): string | null {
+  if (!iso) return null;
+  const diffMs = new Date(iso).getTime() - Date.now();
+  if (diffMs <= 0) return 'soon';
+  const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  if (days > 0) return `${days}d ${hours}h`;
+  return `${Math.max(1, hours)}h`;
 }
 
 export function SelectionWorkspace({
@@ -851,7 +864,7 @@ export function SelectionWorkspace({
                   </div>
                 )}
 
-                {/* Step 3: Download 1-Click Sorter & Free Cloud Space */}
+                {/* Step 3: Download 1-Click Sorter & Auto-Cleanup Timer */}
                 {workspaceStep === 'sort' && (
                   <div className="rounded-2xl bg-gradient-to-br from-emerald-500/10 via-transparent to-primary/10 border border-emerald-500/25 p-4 sm:p-5 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -863,18 +876,32 @@ export function SelectionWorkspace({
                           1. Download the script → 2. Paste it inside your original photos folder → 3. Double-click to move picks into <strong>Selected/</strong> &amp; <strong>Unselected/</strong>.
                         </p>
                       </div>
-                      {hasCloudPreviews && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={clearingPreviews}
-                          onClick={handleClearCloudPreviews}
-                          className="h-9 px-3.5 rounded-xl border-white/15 bg-white/5 hover:bg-red-500/15 hover:border-red-500/35 text-white text-xs font-bold gap-1.5 shrink-0"
-                        >
-                          {clearingPreviews ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5 text-amber-400" />}
-                          Free Cloud Space
-                        </Button>
+                    </div>
+
+                    {/* Auto-cleanup status notice */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/35 border border-white/10 px-3.5 py-2.5 text-[11px]">
+                      {hasCloudPreviews ? (
+                        <>
+                          <span className="text-white/70">
+                            ⏱ Cloud previews auto-clean in{' '}
+                            <strong className="text-amber-300">
+                              {formatExpiryCountdown(activeProject.previewsExpireAt) || (activeProject.status === 'finalized' ? '3 days' : '30 days')}
+                            </strong>{' '}
+                            — <span className="text-emerald-300">sorter script stays until you delete this event.</span>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={clearingPreviews}
+                            onClick={handleClearCloudPreviews}
+                            className="text-white/45 hover:text-amber-300 underline font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            {clearingPreviews ? 'Clearing...' : 'Clear now'}
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-emerald-300 font-medium">
+                          ✓ Cloud previews cleaned automatically — your sorter script stays ready until you delete this event.
+                        </span>
                       )}
                     </div>
 

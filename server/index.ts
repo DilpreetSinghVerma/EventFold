@@ -86,6 +86,16 @@ const migrationPromise = (async () => {
       );
     `);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS "selection_project_folder_idx" ON "selection_photos" ("project_id", "folder_name");`);
+    await db.execute(sql`ALTER TABLE "selection_projects" ADD COLUMN IF NOT EXISTS "previews_expire_at" timestamp;`);
+    await db.execute(sql`ALTER TABLE "selection_projects" ADD COLUMN IF NOT EXISTS "previews_cleared_at" timestamp;`);
+    await db.execute(sql`
+      UPDATE "selection_projects"
+      SET "previews_expire_at" = CASE
+        WHEN "status" = 'finalized' THEN COALESCE("finalized_at", "created_at") + INTERVAL '3 days'
+        ELSE "created_at" + INTERVAL '30 days'
+      END
+      WHERE "previews_expire_at" IS NULL;
+    `);
     await db.execute(sql`
       UPDATE "users"
       SET "plan" = 'free'

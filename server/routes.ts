@@ -1,4 +1,4 @@
-import { eq, asc, desc, lte, and, isNotNull, sql, inArray, gt, ne } from "drizzle-orm";
+import { eq, asc, desc, lte, and, isNotNull, isNull, sql, inArray, gt, ne } from "drizzle-orm";
 import { db, getDb } from "./db";
 import express, { type Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
@@ -3287,6 +3287,57 @@ export function registerRoutes(
       .trim();
 
   const RAW_EXTENSIONS = ["CR2", "CR3", "NEF", "ARW", "DNG", "RAF", "ORF", "RW2"];
+  const ACTIVE_PREVIEW_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days for active galleries
+  const FINALIZED_PREVIEW_TTL_MS = 3 * 24 * 60 * 60 * 1000; // 72 hours after finalization
+
+  // Auto-clean expired compressed R2 previews while preserving project + filename list + sorter scripts
+  const cleanupExpiredSelectionPreviews = async (database: any, specificProjectId?: string) => {
+    try {
+      const now = new Date();
+      const conditions = [
+        isNull(selectionProjects.previewsClearedAt),
+        isNotNull(selectionProjects.previewsExpireAt),
+        lte(selectionProjects.previewsExpireAt, now),
+      ];
+      if (specificProjectId) {
+        conditions.push(eq(selectionProjects.id, specificProjectId));
+      }
+
+      const expiredProjects = await database
+        .select({ id: selectionProjects.id })
+        .from(selectionProjects)
+        .where(and(...conditions))
+        .limit(20);
+
+      if (expiredProjects.length === 0) return;
+
+      const expiredIds = expiredProjects.map((p: any) => p.id);
+      const photoRows = await database
+        .select({ filePath: selectionPhotos.filePath })
+        .from(selectionPhotos)
+        .where(inArray(selectionPhotos.projectId, expiredIds));
+
+      const keys = photoRows
+        .map((r: any) => extractR2KeyFromUrl(r.filePath))
+        .filter((k: string | null): k is string => Boolean(k));
+
+      if (keys.length > 0) {
+        await deleteObjectsFromR2(keys);
+      }
+
+      await database
+        .update(selectionPhotos)
+        .set({ filePath: "" })
+        .where(inArray(selectionPhotos.projectId, expiredIds));
+
+      await database
+        .update(selectionProjects)
+        .set({ previewsClearedAt: now })
+        .where(inArray(selectionProjects.id, expiredIds));
+    } catch (err) {
+      console.error("Failed auto-cleaning expired selection previews:", err);
+    }
+  };
 
   // Photographer: List my selection projects with counts
   app.get("/api/selection/projects", async (req, res) => {
@@ -3295,6 +3346,8 @@ export function registerRoutes(
       const userId = (req.user as any).id;
       const database = getDb();
       if (!database) return res.json([]);
+
+      await cleanupExpiredSelectionPreviews(database);
 
       const projects = await database
         .select()
@@ -3399,6 +3452,7 @@ export function registerRoutes(
           pinCode: req.body?.pinCode ? String(req.body.pinCode).trim() : null,
           maxSelections,
           status: "active",
+          previewsExpireAt: new Date(Date.now() + ACTIVE_PREVIEW_TTL_MS),
         })
         .returning();
 
@@ -3416,6 +3470,8 @@ export function registerRoutes(
       const user = req.user as any;
       const database = getDb();
       if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      await cleanupExpiredSelectionPreviews(database, req.params.id);
 
       const [project] = await database
         .select()
@@ -3478,6 +3534,11 @@ export function registerRoutes(
       if (req.body?.status === "active" || req.body?.status === "finalized") {
         updates.status = req.body.status;
         updates.finalizedAt = req.body.status === "finalized" ? new Date() : null;
+        if (!existing.previewsClearedAt) {
+          updates.previewsExpireAt = new Date(
+            Date.now() + (req.body.status === "finalized" ? FINALIZED_PREVIEW_TTL_MS : ACTIVE_PREVIEW_TTL_MS)
+          );
+        }
       }
 
       const [updated] = await database
@@ -3546,6 +3607,8 @@ export function registerRoutes(
       const database = getDb();
       if (!database) return res.status(500).json({ error: "Database not connected" });
 
+      await cleanupExpiredSelectionPreviews(database, req.params.id);
+
       const [project] = await database
         .select()
         .from(selectionProjects)
@@ -3594,6 +3657,16 @@ export function registerRoutes(
       }));
 
       const inserted = await database.insert(selectionPhotos).values(rowsToInsert).returning();
+      await database
+        .update(selectionProjects)
+        .set({
+          previewsClearedAt: null,
+          previewsExpireAt: new Date(
+            Date.now() + (project.status === "finalized" ? FINALIZED_PREVIEW_TTL_MS : ACTIVE_PREVIEW_TTL_MS)
+          ),
+        })
+        .where(eq(selectionProjects.id, project.id));
+
       res.json({ insertedCount: inserted.length, photos: inserted });
     } catch (e: any) {
       console.error("Failed to save selection photos:", e);
@@ -3608,6 +3681,8 @@ export function registerRoutes(
       const user = req.user as any;
       const database = getDb();
       if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      await cleanupExpiredSelectionPreviews(database, req.params.id);
 
       const [project] = await database
         .select()
@@ -3651,6 +3726,8 @@ export function registerRoutes(
       const database = getDb();
       if (!database) return res.status(500).json({ error: "Database not connected" });
 
+      await cleanupExpiredSelectionPreviews(database, req.params.id);
+
       const [project] = await database
         .select()
         .from(selectionProjects)
@@ -3678,6 +3755,11 @@ export function registerRoutes(
         .set({ filePath: "" })
         .where(eq(selectionPhotos.projectId, project.id));
 
+      await database
+        .update(selectionProjects)
+        .set({ previewsClearedAt: new Date() })
+        .where(eq(selectionProjects.id, project.id));
+
       res.json({ success: true, clearedCount: photoRows.length, deletedFromR2 });
     } catch (e: any) {
       console.error("Failed to clear selection previews:", e);
@@ -3692,6 +3774,8 @@ export function registerRoutes(
       const user = req.user as any;
       const database = getDb();
       if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      await cleanupExpiredSelectionPreviews(database, req.params.id);
 
       const [project] = await database
         .select()
@@ -3907,6 +3991,8 @@ export function registerRoutes(
       const database = getDb();
       if (!database) return res.status(500).json({ error: "Database not connected" });
 
+      await cleanupExpiredSelectionPreviews(database, req.params.id);
+
       const [project] = await database
         .select()
         .from(selectionProjects)
@@ -3970,6 +4056,8 @@ export function registerRoutes(
     try {
       const database = getDb();
       if (!database) return res.status(500).json({ error: "Database not connected" });
+
+      await cleanupExpiredSelectionPreviews(database, req.params.id);
 
       const [project] = await database
         .select()
@@ -4037,6 +4125,8 @@ export function registerRoutes(
       const database = getDb();
       if (!database) return res.status(500).json({ error: "Database not connected" });
 
+      await cleanupExpiredSelectionPreviews(database, req.params.id);
+
       const [project] = await database
         .select()
         .from(selectionProjects)
@@ -4058,9 +4148,14 @@ export function registerRoutes(
         return res.status(400).json({ error: "Please select at least 1 photo before finalizing." });
       }
 
+      const now = new Date();
       const [updated] = await database
         .update(selectionProjects)
-        .set({ status: "finalized", finalizedAt: new Date() })
+        .set({
+          status: "finalized",
+          finalizedAt: now,
+          previewsExpireAt: new Date(now.getTime() + FINALIZED_PREVIEW_TTL_MS),
+        })
         .where(eq(selectionProjects.id, project.id))
         .returning();
 
