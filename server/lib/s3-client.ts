@@ -22,6 +22,28 @@ export const s3Client = new S3Client({
   },
 });
 
+// Optional dedicated R2 account/bucket for Photo Selection previews (saves primary R2 storage)
+const selAccountId = process.env.SELECTION_R2_ACCOUNT_ID;
+const selAccessKeyId = process.env.SELECTION_R2_ACCESS_KEY_ID;
+const selSecretAccessKey = process.env.SELECTION_R2_SECRET_ACCESS_KEY;
+const selBucketName = process.env.SELECTION_R2_BUCKET_NAME;
+export const selectionPublicUrl = process.env.SELECTION_R2_PUBLIC_URL?.replace(/\/$/, "");
+
+const hasSelectionR2 = Boolean(
+  selAccountId && selAccessKeyId && selSecretAccessKey && selBucketName && selectionPublicUrl
+);
+
+const selectionS3Client = hasSelectionR2
+  ? new S3Client({
+      region: "auto",
+      endpoint: `https://${selAccountId}.r2.cloudflarestorage.com`,
+      credentials: {
+        accessKeyId: selAccessKeyId || "",
+        secretAccessKey: selSecretAccessKey || "",
+      },
+    })
+  : null;
+
 /**
  * Generate a pre-signed URL for direct browser-to-R2 uploads.
  * @param folder The folder path (e.g. 'albums', 'eventfold_brand')
@@ -34,14 +56,19 @@ export async function generatePresignedUrl(folder: string, contentType: string) 
   const randomId = crypto.randomBytes(8).toString("hex");
   const key = `${folder}/${randomId}.${fileExtension}`;
 
+  const useSelectionR2 = folder.startsWith("selection/") && hasSelectionR2 && selectionS3Client;
+  const targetClient = useSelectionR2 ? selectionS3Client! : s3Client;
+  const targetBucket = useSelectionR2 ? selBucketName : bucketName;
+  const targetPublicUrl = useSelectionR2 ? selectionPublicUrl : publicUrl;
+
   const command = new PutObjectCommand({
-    Bucket: bucketName,
+    Bucket: targetBucket,
     Key: key,
     ContentType: contentType,
   });
 
-  const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 3600 });
-  const finalUrl = `${publicUrl}/${key}`;
+  const uploadUrl = await getSignedUrl(targetClient, command, { expiresIn: 3600 });
+  const finalUrl = `${targetPublicUrl}/${key}`;
 
   return { uploadUrl, finalUrl, key };
 }
@@ -115,17 +142,21 @@ export function extractR2KeyFromUrl(fileUrl: string): string | null {
 /**
  * Delete up to thousands of objects from Cloudflare R2 in batches of 1000.
  */
-export async function deleteObjectsFromR2(keys: string[]): Promise<number> {
-  if (!bucketName || !accountId || !accessKeyId || !secretAccessKey) return 0;
+export async function deleteObjectsFromR2(
+  keys: string[],
+  client: S3Client = s3Client,
+  targetBucket: string | undefined = bucketName
+): Promise<number> {
+  if (!targetBucket) return 0;
   const uniqueKeys = Array.from(new Set(keys.map((k) => k.trim()).filter(Boolean)));
   if (uniqueKeys.length === 0) return 0;
 
   let deleted = 0;
   for (let i = 0; i < uniqueKeys.length; i += 1000) {
     const batch = uniqueKeys.slice(i, i + 1000);
-    await s3Client.send(
+    await client.send(
       new DeleteObjectsCommand({
-        Bucket: bucketName,
+        Bucket: targetBucket,
         Delete: {
           Objects: batch.map((Key) => ({ Key })),
           Quiet: true,
@@ -133,6 +164,35 @@ export async function deleteObjectsFromR2(keys: string[]): Promise<number> {
       })
     );
     deleted += batch.length;
+  }
+  return deleted;
+}
+
+/**
+ * Delete objects by public URL, automatically routing each URL to either
+ * the dedicated Photo Selection R2 bucket or the primary R2 bucket.
+ */
+export async function deleteObjectsByUrlsFromR2(urls: string[]): Promise<number> {
+  const mainKeys: string[] = [];
+  const selectionKeys: string[] = [];
+
+  for (const fileUrl of urls) {
+    if (!fileUrl) continue;
+    if (selectionPublicUrl && fileUrl.startsWith(`${selectionPublicUrl}/`)) {
+      const k = fileUrl.slice(selectionPublicUrl.length + 1).trim();
+      if (k) selectionKeys.push(k);
+    } else if (publicUrl && fileUrl.startsWith(`${publicUrl}/`)) {
+      const k = fileUrl.slice(publicUrl.length + 1).trim();
+      if (k) mainKeys.push(k);
+    }
+  }
+
+  let deleted = 0;
+  if (mainKeys.length > 0 && bucketName && accountId && accessKeyId && secretAccessKey) {
+    deleted += await deleteObjectsFromR2(mainKeys, s3Client, bucketName);
+  }
+  if (selectionKeys.length > 0 && selectionS3Client && selBucketName) {
+    deleted += await deleteObjectsFromR2(selectionKeys, selectionS3Client, selBucketName);
   }
   return deleted;
 }

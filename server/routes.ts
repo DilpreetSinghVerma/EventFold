@@ -50,7 +50,7 @@ if (!fs.existsSync(uploadDir)) {
 // ☁️ Smart Cloudinary Manager — Auto-rotates between multiple free accounts
 // Silently switches accounts when one hits quota limit (>80% usage)
 import { cloudinaryManager } from "./lib/cloudinary-manager";
-import { generatePresignedUrl, uploadBufferToR2, listR2BucketStats, extractR2KeyFromUrl, deleteObjectsFromR2 } from "./lib/s3-client";
+import { generatePresignedUrl, uploadBufferToR2, listR2BucketStats, extractR2KeyFromUrl, deleteObjectsFromR2, deleteObjectsByUrlsFromR2 } from "./lib/s3-client";
 
 // Use memory storage for Multer (Vercel has no writable disk)
 const upload = multer({
@@ -3317,12 +3317,9 @@ export function registerRoutes(
         .from(selectionPhotos)
         .where(inArray(selectionPhotos.projectId, expiredIds));
 
-      const keys = photoRows
-        .map((r: any) => extractR2KeyFromUrl(r.filePath))
-        .filter((k: string | null): k is string => Boolean(k));
-
-      if (keys.length > 0) {
-        await deleteObjectsFromR2(keys);
+      const urls = photoRows.map((r: any) => String(r.filePath || "")).filter(Boolean);
+      if (urls.length > 0) {
+        await deleteObjectsByUrlsFromR2(urls);
       }
 
       await database
@@ -3425,11 +3422,11 @@ export function registerRoutes(
           .select({ id: selectionProjects.id })
           .from(selectionProjects)
           .where(eq(selectionProjects.userId, userId));
-        if (existing.length >= 2) {
+        if (existing.length >= 1) {
           return res.status(403).json({
-            error: "Free tier limit reached",
+            error: "Free trial limit reached",
             message:
-              "Free accounts can host up to 2 Photo Selection projects. Upgrade to Studio or Lab plan for unlimited selection projects!",
+              "Free accounts include 1 trial Photo Selection event (up to 100 photos). Upgrade to any Monthly or Yearly EventFold Studio subscription for unlimited events!",
           });
         }
       }
@@ -3580,11 +3577,9 @@ export function registerRoutes(
 
       await database.delete(selectionProjects).where(eq(selectionProjects.id, existing.id));
 
-      const keys = photoRows
-        .map((r: any) => extractR2KeyFromUrl(r.filePath))
-        .filter((k: string | null): k is string => Boolean(k));
-      if (keys.length > 0) {
-        deleteObjectsFromR2(keys).catch((err) =>
+      const urls = photoRows.map((r: any) => String(r.filePath || "")).filter(Boolean);
+      if (urls.length > 0) {
+        deleteObjectsByUrlsFromR2(urls).catch((err) =>
           console.error("Failed to cleanup selection R2 objects:", err)
         );
       }
@@ -3633,7 +3628,7 @@ export function registerRoutes(
         user.plan !== "free" &&
         user.subscriptionExpiresAt &&
         new Date(user.subscriptionExpiresAt) > new Date();
-      const maxPhotosPerProject = isAdmin || isSubscribed ? 3000 : 300;
+      const maxPhotosPerProject = isAdmin || isSubscribed ? 3000 : 100;
 
       const existingPhotos = await database
         .select({ id: selectionPhotos.id })
@@ -3643,7 +3638,9 @@ export function registerRoutes(
       if (existingPhotos.length + incoming.length > maxPhotosPerProject) {
         return res.status(403).json({
           error: "Photo limit reached",
-          message: `This project allows up to ${maxPhotosPerProject} photos on your current plan.`,
+          message: isSubscribed || isAdmin
+            ? `This event allows up to ${maxPhotosPerProject} photos.`
+            : "Free trial allows up to 100 photos. Upgrade to any Monthly or Yearly subscription for up to 3,000 photos per event!",
         });
       }
 
@@ -3705,9 +3702,8 @@ export function registerRoutes(
         .delete(selectionPhotos)
         .where(and(eq(selectionPhotos.id, req.params.photoId), eq(selectionPhotos.projectId, project.id)));
 
-      const key = photo?.filePath ? extractR2KeyFromUrl(photo.filePath) : null;
-      if (key) {
-        deleteObjectsFromR2([key]).catch((err) =>
+      if (photo?.filePath) {
+        deleteObjectsByUrlsFromR2([photo.filePath]).catch((err) =>
           console.error("Failed to delete selection photo from R2:", err)
         );
       }
@@ -3744,11 +3740,8 @@ export function registerRoutes(
         .from(selectionPhotos)
         .where(eq(selectionPhotos.projectId, project.id));
 
-      const keys = photoRows
-        .map((r: any) => extractR2KeyFromUrl(r.filePath))
-        .filter((k: string | null): k is string => Boolean(k));
-
-      const deletedFromR2 = keys.length > 0 ? await deleteObjectsFromR2(keys) : 0;
+      const urls = photoRows.map((r: any) => String(r.filePath || "")).filter(Boolean);
+      const deletedFromR2 = urls.length > 0 ? await deleteObjectsByUrlsFromR2(urls) : 0;
 
       await database
         .update(selectionPhotos)

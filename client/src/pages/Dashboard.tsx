@@ -1724,7 +1724,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
                 onClick={() => startRazorpayCheckout('monthly', promoValidated && promoType === 'discount' ? promoCode : undefined)}
                 className="w-full h-12 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold justify-between px-5"
               >
-                <span className="flex items-center gap-2"><Crown className="w-4 h-4" /> Studio Monthly (Unlimited)</span>
+                <span className="flex items-center gap-2"><Crown className="w-4 h-4" /> Studio Monthly (Albums + Selection)</span>
                 <span>
                   {promoValidated && promoType === 'discount' && promoDiscount
                     ? `₹${Math.round(199 * (1 - promoDiscount / 100))}/mo`
@@ -1736,7 +1736,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
                 onClick={() => startRazorpayCheckout('yearly', promoValidated && promoType === 'discount' ? promoCode : undefined)}
                 className="w-full h-12 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold justify-between px-5"
               >
-                <span className="flex items-center gap-2"><Crown className="w-4 h-4" /> Studio Yearly (Best Value)</span>
+                <span className="flex items-center gap-2"><Crown className="w-4 h-4" /> Studio Yearly (Albums + Selection)</span>
                 <span>
                   {promoValidated && promoType === 'discount' && promoDiscount
                     ? `₹${Math.round(899 * (1 - promoDiscount / 100))}/yr`
