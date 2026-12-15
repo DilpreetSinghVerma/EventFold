@@ -1430,6 +1430,8 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
           <SelectionWorkspace
             openCreateSignal={selectionCreateSignal}
             onOpenUpgrade={() => setUpgradeModalOpen(true)}
+            maxPhotosPerProject={isAdmin || isSubscribed ? 3000 : 100}
+            isSubscribedUser={Boolean(isAdmin || isSubscribed)}
           />
         ) : (
           <>

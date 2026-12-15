@@ -135,9 +135,13 @@ function getSevenDayWindow(iso?: string | null): { label: string; pct: number; e
 export function SelectionWorkspace({
   openCreateSignal = 0,
   onOpenUpgrade,
+  maxPhotosPerProject = 100,
+  isSubscribedUser = false,
 }: {
   openCreateSignal?: number;
   onOpenUpgrade?: () => void;
+  maxPhotosPerProject?: number;
+  isSubscribedUser?: boolean;
 }) {
   const { toast } = useToast();
 
@@ -286,6 +290,20 @@ export function SelectionWorkspace({
 
     if (imageFiles.length === 0) {
       toast({ title: 'No supported image files found', variant: 'destructive' });
+      return;
+    }
+
+    if (photos.length + imageFiles.length > maxPhotosPerProject) {
+      setUpgradePrompt({
+        title: isSubscribedUser
+          ? `Max ${maxPhotosPerProject.toLocaleString()} Photos Per Event`
+          : 'Upload Up to 3,000 Photos Per Event',
+        description: isSubscribedUser
+          ? `This event has ${photos.length} photos and you selected ${imageFiles.length} more, which exceeds the ${maxPhotosPerProject.toLocaleString()} photo limit.`
+          : `Free trial allows up to 100 photos per event (currently ${photos.length}/100, you selected ${imageFiles.length}). Upgrade to any Monthly or Yearly subscription for up to 3,000 photos per event!`,
+      });
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (folderInputRef.current) folderInputRef.current.value = '';
       return;
     }
 
