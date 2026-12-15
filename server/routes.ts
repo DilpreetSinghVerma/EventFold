@@ -3287,8 +3287,8 @@ export function registerRoutes(
       .trim();
 
   const RAW_EXTENSIONS = ["CR2", "CR3", "NEF", "ARW", "DNG", "RAF", "ORF", "RW2"];
-  const ACTIVE_PREVIEW_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days for active galleries
-  const FINALIZED_PREVIEW_TTL_MS = 3 * 24 * 60 * 60 * 1000; // 72 hours after finalization
+  const ACTIVE_PREVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days for client selection
+  const FINALIZED_PREVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days after finalization for script download
 
   // Auto-clean expired compressed R2 previews while preserving project + filename list + sorter scripts
   const cleanupExpiredSelectionPreviews = async (database: any, specificProjectId?: string) => {
@@ -4041,6 +4041,7 @@ export function registerRoutes(
           maxSelections: project.maxSelections,
           status: project.status,
           finalizedAt: project.finalizedAt,
+          previewsExpireAt: project.previewsExpireAt,
         },
         studio,
         photos,

@@ -118,15 +118,17 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatExpiryCountdown(iso?: string | null): string | null {
+function getSevenDayWindow(iso?: string | null): { label: string; pct: number; expired: boolean } | null {
   if (!iso) return null;
+  const totalMs = 7 * 24 * 60 * 60 * 1000;
   const diffMs = new Date(iso).getTime() - Date.now();
-  if (diffMs <= 0) return 'soon';
+  if (diffMs <= 0) return { label: 'Expired', pct: 0, expired: true };
+  const pct = Math.min(100, Math.max(4, Math.round((diffMs / totalMs) * 100)));
   const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
   const days = Math.floor(totalHours / 24);
   const hours = totalHours % 24;
-  if (days > 0) return `${days}d ${hours}h`;
-  return `${Math.max(1, hours)}h`;
+  const label = days > 0 ? `${days}d ${hours}h left` : `${Math.max(1, hours)}h left`;
+  return { label, pct, expired: false };
 }
 
 export function SelectionWorkspace({
@@ -162,7 +164,6 @@ export function SelectionWorkspace({
   const [workspaceStep, setWorkspaceStep] = useState<'upload' | 'share' | 'sort'>('upload');
   const [copiedLink, setCopiedLink] = useState(false);
   const [includeRaw, setIncludeRaw] = useState(true);
-  const [clearingPreviews, setClearingPreviews] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -438,7 +439,10 @@ export function SelectionWorkspace({
 
   const selectedCount = useMemo(() => photos.filter((p) => p.isSelected === 1).length, [photos]);
   const clientShareUrl = activeProject ? `${window.location.origin}/select/${activeProject.id}` : '';
-  const hasCloudPreviews = photos.some((p) => Boolean(p.filePath));
+  const windowCountdown = useMemo(
+    () => getSevenDayWindow(activeProject?.previewsExpireAt),
+    [activeProject?.previewsExpireAt]
+  );
 
   const openWhatsAppClientShare = () => {
     if (!activeProject) return;
@@ -457,38 +461,6 @@ export function SelectionWorkspace({
     if (!activeProject) return;
     const url = `/api/selection/projects/${activeProject.id}/script?format=${format}&includeRaw=${includeRaw ? '1' : '0'}`;
     window.location.href = url;
-  };
-
-  const handleClearCloudPreviews = async () => {
-    if (!activeProject) return;
-    if (
-      !window.confirm(
-        'Delete compressed cloud previews from R2 to free storage?\n\nYour finalized selection list and .bat/.command sorter script will keep working!'
-      )
-    ) {
-      return;
-    }
-    setClearingPreviews(true);
-    try {
-      const res = await fetch(`/api/selection/projects/${activeProject.id}/clear-previews`, {
-        method: 'POST',
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Failed to clear previews');
-      setPhotos((prev) => prev.map((p) => ({ ...p, filePath: '' })));
-      toast({
-        title: 'Cloud Space Freed!',
-        description: `Removed ${data.deletedFromR2 || 0} preview images from cloud. Sorter scripts remain ready.`,
-      });
-    } catch (err: any) {
-      toast({
-        title: 'Could not clear previews',
-        description: err?.message,
-        variant: 'destructive',
-      });
-    } finally {
-      setClearingPreviews(false);
-    }
   };
 
   return (
@@ -861,47 +833,55 @@ export function SelectionWorkspace({
                         <MessageCircle className="w-4 h-4 fill-current" /> Send on WhatsApp
                       </Button>
                     </div>
+
+                    {activeProject.status === 'active' && windowCountdown && (
+                      <div className="rounded-xl bg-black/35 border border-white/10 p-3 space-y-2">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-white/60 font-medium">7-Day Client Selection Window</span>
+                          <span className="font-bold text-amber-300">{windowCountdown.label}</span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-amber-400 to-primary transition-all duration-500"
+                            style={{ width: `${windowCountdown.pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Step 3: Download 1-Click Sorter & Auto-Cleanup Timer */}
+                {/* Step 3: Download 1-Click Sorter & 7-Day Script Window */}
                 {workspaceStep === 'sort' && (
                   <div className="rounded-2xl bg-gradient-to-br from-emerald-500/10 via-transparent to-primary/10 border border-emerald-500/25 p-4 sm:p-5 space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <h3 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
-                          <FileCode2 className="w-4 h-4" /> Sort Original High-Res / RAW Photos Locally
-                        </h3>
-                        <p className="text-xs text-white/60 leading-relaxed">
-                          1. Download the script → 2. Paste it inside your original photos folder → 3. Double-click to move picks into <strong>Selected/</strong> &amp; <strong>Unselected/</strong>.
-                        </p>
-                      </div>
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
+                        <FileCode2 className="w-4 h-4" /> Sort Original High-Res / RAW Photos Locally
+                      </h3>
+                      <p className="text-xs text-white/60 leading-relaxed">
+                        1. Download the script → 2. Paste it inside your original photos folder → 3. Double-click to move picks into <strong>Selected/</strong> &amp; <strong>Unselected/</strong>.
+                      </p>
                     </div>
 
-                    {/* Auto-cleanup status notice */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/35 border border-white/10 px-3.5 py-2.5 text-[11px]">
-                      {hasCloudPreviews ? (
+                    {/* 7-Day Line Countdown */}
+                    <div className="rounded-xl bg-black/35 border border-white/10 p-3 space-y-2">
+                      {activeProject.status === 'finalized' && windowCountdown ? (
                         <>
-                          <span className="text-white/70">
-                            ⏱ Cloud previews auto-clean in{' '}
-                            <strong className="text-amber-300">
-                              {formatExpiryCountdown(activeProject.previewsExpireAt) || (activeProject.status === 'finalized' ? '3 days' : '30 days')}
-                            </strong>{' '}
-                            — <span className="text-emerald-300">sorter script stays until you delete this event.</span>
-                          </span>
-                          <button
-                            type="button"
-                            disabled={clearingPreviews}
-                            onClick={handleClearCloudPreviews}
-                            className="text-white/45 hover:text-amber-300 underline font-semibold cursor-pointer disabled:opacity-50"
-                          >
-                            {clearingPreviews ? 'Clearing...' : 'Clear now'}
-                          </button>
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-white/65 font-medium">7-Day Sorter Script Window</span>
+                            <span className="font-bold text-emerald-300">{windowCountdown.label}</span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-400 transition-all duration-500"
+                              style={{ width: `${windowCountdown.pct}%` }}
+                            />
+                          </div>
                         </>
                       ) : (
-                        <span className="text-emerald-300 font-medium">
-                          ✓ Cloud previews cleaned automatically — your sorter script stays ready until you delete this event.
-                        </span>
+                        <p className="text-[11px] text-white/55">
+                          7-day script download countdown starts once client finalizes selection.
+                        </p>
                       )}
                     </div>
 
@@ -1016,7 +996,7 @@ export function SelectionWorkspace({
                               />
                             ) : (
                               <span className="text-[10px] text-white/35 px-2 text-center">
-                                Cloud preview cleared
+                                Gallery archived
                               </span>
                             )}
                           </div>

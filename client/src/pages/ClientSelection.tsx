@@ -33,6 +33,7 @@ interface PublicProject {
   maxSelections?: number | null;
   status: 'active' | 'finalized';
   finalizedAt?: string | null;
+  previewsExpireAt?: string | null;
 }
 
 interface PublicStudio {
@@ -160,6 +161,19 @@ export default function ClientSelection() {
 
   const selectedCount = useMemo(() => photos.filter((p) => p.isSelected === 1).length, [photos]);
   const isFinalized = project?.status === 'finalized';
+
+  const selectionWindow = useMemo(() => {
+    if (!project?.previewsExpireAt) return null;
+    const totalMs = 7 * 24 * 60 * 60 * 1000;
+    const diffMs = new Date(project.previewsExpireAt).getTime() - Date.now();
+    if (diffMs <= 0) return { label: 'Expired', pct: 0, expired: true };
+    const pct = Math.min(100, Math.max(4, Math.round((diffMs / totalMs) * 100)));
+    const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
+    const days = Math.floor(totalHours / 24);
+    const hours = totalHours % 24;
+    const label = days > 0 ? `${days}d ${hours}h left` : `${Math.max(1, hours)}h left`;
+    return { label, pct, expired: false };
+  }, [project?.previewsExpireAt]);
 
   const lightboxPhoto =
     lightboxIndex !== null && filteredPhotos[lightboxIndex] ? filteredPhotos[lightboxIndex] : null;
@@ -442,6 +456,23 @@ export default function ClientSelection() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 md:px-8 pt-6 space-y-6">
+        {!isFinalized && selectionWindow && (
+          <div className="glass rounded-2xl border border-white/10 px-4 py-3 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-white/65 font-medium">
+                Please complete your photo selection within 7 days
+              </span>
+              <span className="font-bold text-amber-300">{selectionWindow.label}</span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-primary transition-all duration-500"
+                style={{ width: `${selectionWindow.pct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {isFinalized && (
           <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-sm text-emerald-200">
@@ -537,7 +568,7 @@ export default function ClientSelection() {
                       />
                     ) : (
                       <span className="text-[11px] text-white/35 px-3 text-center">
-                        Preview archived by studio
+                        Selection window expired
                       </span>
                     )}
                   </div>
