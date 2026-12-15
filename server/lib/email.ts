@@ -675,3 +675,130 @@ function referralRewardEmailTemplate(name: string) {
         </div>
     `;
 }
+
+export interface SelectionFinalizedFolderBreakdown {
+    folderName: string;
+    selectedCount: number;
+    totalCount?: number;
+}
+
+export interface SelectionFinalizedEmailParams {
+    email: string;
+    studioName?: string | null;
+    projectTitle: string;
+    clientName?: string | null;
+    selectedCount: number;
+    totalCount: number;
+    folderBreakdown: SelectionFinalizedFolderBreakdown[];
+}
+
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+export async function sendSelectionFinalizedEmail(params: SelectionFinalizedEmailParams): Promise<boolean> {
+    const { email, projectTitle, clientName, selectedCount, totalCount } = params;
+    const subject = `Selection Finalized: "${projectTitle}" (${selectedCount}/${totalCount} photos)`;
+    const html = selectionFinalizedTemplate(params);
+
+    if (gmailTransporter) {
+        try {
+            await gmailTransporter.sendMail({
+                from: `"EventFold" <${GMAIL_EMAIL}>`,
+                to: email,
+                subject,
+                html,
+            });
+            console.log(`[GMAIL] Selection finalized email sent to ${email} for "${projectTitle}"`);
+            return true;
+        } catch (error) {
+            console.error('[GMAIL] Failed to send selection finalized email:', error);
+        }
+    } else if (RESEND_API_KEY) {
+        try {
+            const { Resend } = await import('resend');
+            const resend = new Resend(RESEND_API_KEY);
+            await resend.emails.send({
+                from: 'EventFold <notifications@resend.dev>',
+                to: email,
+                subject,
+                html,
+            });
+            console.log(`[RESEND] Selection finalized email sent to ${email} for "${projectTitle}"`);
+            return true;
+        } catch (error) {
+            console.error('[RESEND] Failed to send selection finalized email via Resend:', error);
+        }
+    } else {
+        const clientPart = clientName ? ` by ${clientName}` : '';
+        console.log(`[EMAIL SIMULATION] Selection finalized for ${email} - "${projectTitle}"${clientPart} (${selectedCount}/${totalCount} photos)`);
+    }
+
+    return false;
+}
+
+function selectionFinalizedTemplate(params: SelectionFinalizedEmailParams): string {
+    const { studioName, projectTitle, clientName, selectedCount, totalCount, folderBreakdown } = params;
+    const sorterUrl = 'https://www.eventfoldstudio.com/selection';
+    const greeting = studioName ? `Hi ${escapeHtml(studioName)},` : 'Hello,';
+    const safeTitle = escapeHtml(projectTitle);
+    const safeClient = clientName ? escapeHtml(clientName) : null;
+
+    const folderRowsHtml = folderBreakdown.length > 0
+        ? folderBreakdown
+            .map((folder, index) => {
+                const isLast = index === folderBreakdown.length - 1;
+                const borderStyle = isLast ? '' : 'border-bottom: 1px solid rgba(255,255,255,0.06);';
+                const totalSuffix = typeof folder.totalCount === 'number' ? ` <span style="color: rgba(255,255,255,0.4); font-weight: normal;">/ ${folder.totalCount}</span>` : '';
+                return `
+                    <tr>
+                        <td style="padding: 10px 0; color: rgba(255,255,255,0.8); font-size: 14px; ${borderStyle}">${escapeHtml(folder.folderName)}</td>
+                        <td style="padding: 10px 0; color: #a78bfa; font-weight: bold; font-size: 14px; text-align: right; ${borderStyle}">${folder.selectedCount}${totalSuffix}</td>
+                    </tr>
+                `;
+            })
+            .join('')
+        : `
+            <tr>
+                <td style="padding: 10px 0; color: rgba(255,255,255,0.7); font-size: 14px;">All Photos</td>
+                <td style="padding: 10px 0; color: #a78bfa; font-weight: bold; font-size: 14px; text-align: right;">${selectedCount}</td>
+            </tr>
+        `;
+
+    return `
+        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 40px; border: 1px solid #1e1e2e; border-radius: 24px; background: #030303; color: white;">
+            <div style="text-align: center; margin-bottom: 30px;">
+                <img src="https://eventfoldstudio.com/branding%20material/without%20bg%20version.png" alt="EventFold Logo" style="height: 60px; margin-bottom: 10px; display: inline-block;" />
+                <p style="text-transform: uppercase; letter-spacing: 5px; font-size: 10px; color: rgba(255,255,255,0.4);">Client Selection Finalized</p>
+            </div>
+
+            <div style="background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.25); padding: 28px; border-radius: 18px; text-align: center; margin-bottom: 28px;">
+                <p style="font-size: 12px; margin: 0; color: rgba(255,255,255,0.55); text-transform: uppercase; letter-spacing: 2px;">Selection Ready</p>
+                <h2 style="font-size: 24px; margin: 10px 0 8px 0; color: white;">"${safeTitle}"</h2>
+                ${safeClient ? `<p style="font-size: 14px; margin: 0 0 12px 0; color: rgba(255,255,255,0.75);">Client: <strong style="color: white;">${safeClient}</strong></p>` : ''}
+                <p style="font-size: 28px; margin: 8px 0 0 0; font-weight: 800; color: #a78bfa;">${selectedCount} <span style="font-size: 15px; font-weight: normal; color: rgba(255,255,255,0.55);">of ${totalCount} photos selected</span></p>
+            </div>
+
+            <p style="line-height: 1.6; color: rgba(255,255,255,0.8); font-size: 15px;">${greeting}</p>
+            <p style="line-height: 1.6; color: rgba(255,255,255,0.7); font-size: 14px;">Your client has finalized their photo selection. Review the folder-by-folder breakdown below and download your sorter script from EventFold Studio.</p>
+
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 20px 24px; margin: 24px 0;">
+                <p style="font-size: 11px; font-weight: bold; color: rgba(255,255,255,0.45); margin: 0 0 12px 0; text-transform: uppercase; letter-spacing: 2px;">Folder Breakdown</p>
+                <table style="width: 100%; border-collapse: collapse;">
+                    ${folderRowsHtml}
+                </table>
+            </div>
+
+            <div style="text-align: center; margin: 36px 0 24px 0;">
+                <a href="${sorterUrl}" style="background: #8b5cf6; color: white; padding: 16px 38px; border-radius: 12px; text-decoration: none; font-weight: bold; font-size: 15px; display: inline-block; box-shadow: 0 10px 24px rgba(139, 92, 246, 0.35);">Download Sorter Script</a>
+            </div>
+
+            <p style="color: rgba(255,255,255,0.2); font-size: 10px; text-align: center; margin-top: 40px; text-transform: uppercase; letter-spacing: 2px;">Automated Selection Notification · Do not reply</p>
+        </div>
+    `;
+}

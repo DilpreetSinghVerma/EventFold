@@ -4147,7 +4147,10 @@ export function registerRoutes(
       }
 
       const photos = await database
-        .select({ isSelected: selectionPhotos.isSelected })
+        .select({
+          isSelected: selectionPhotos.isSelected,
+          folderName: selectionPhotos.folderName,
+        })
         .from(selectionPhotos)
         .where(eq(selectionPhotos.projectId, project.id));
 
@@ -4166,6 +4169,48 @@ export function registerRoutes(
         })
         .where(eq(selectionProjects.id, project.id))
         .returning();
+
+      // Notify studio owner asynchronously; never block or fail the client's finalize response
+      (async () => {
+        const [owner] = await database
+          .select({ email: users.email })
+          .from(users)
+          .where(eq(users.id, project.userId))
+          .limit(1);
+
+        if (!owner?.email) return;
+
+        const studioSettings = sanitizeBranding(await storage.getSettings(project.userId));
+        const folderCounts = new Map<string, { selectedCount: number; totalCount: number }>();
+        for (const p of photos) {
+          const folder = (p.folderName || "All Photos").trim() || "All Photos";
+          const entry = folderCounts.get(folder) || { selectedCount: 0, totalCount: 0 };
+          entry.totalCount += 1;
+          if (p.isSelected === 1) entry.selectedCount += 1;
+          folderCounts.set(folder, entry);
+        }
+
+        const folderBreakdown = Array.from(folderCounts.entries())
+          .filter(([, counts]) => counts.selectedCount > 0)
+          .map(([folderName, counts]) => ({
+            folderName,
+            selectedCount: counts.selectedCount,
+            totalCount: counts.totalCount,
+          }));
+
+        const { sendSelectionFinalizedEmail } = await import("./lib/email");
+        await sendSelectionFinalizedEmail({
+          email: owner.email,
+          studioName: studioSettings?.businessName || null,
+          projectTitle: project.title,
+          clientName: project.clientName,
+          selectedCount,
+          totalCount: photos.length,
+          folderBreakdown,
+        });
+      })().catch((err) => {
+        console.error("Failed to send selection finalized email in background:", err);
+      });
 
       res.json({
         success: true,
