@@ -22,6 +22,7 @@ import { AdBanner } from '@/components/AdBanner';
 import { ContactModal } from '@/components/ContactModal';
 import { DemoVideoPlayer } from '@/components/DemoVideoPlayer';
 import { PublicProfileEditorDialog } from '@/components/PublicProfileEditorDialog';
+import { SelectionWorkspace } from '@/components/SelectionWorkspace';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 import { Switch } from '@/components/ui/switch';
@@ -311,9 +312,12 @@ function PromoRedeemer({ onRedeemed }: { onRedeemed: () => void }) {
   );
 }
 
-export default function Dashboard() {
+export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'albums' | 'selection' } = {}) {
   const { user, logout, buyAlbumCredit, startRazorpayCheckout } = useAuth();
   const { toast } = useToast();
+  const [activeToolTab, setActiveToolTab] = useState<'albums' | 'selection'>(initialTool);
+  const [selectionCreateSignal, setSelectionCreateSignal] = useState(0);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [albums, setAlbums] = useState<any[]>([]);
   const [dashboardMode, setDashboardMode] = useState<'personal' | 'lab'>('personal');
   const [loading, setLoading] = useState(true);
@@ -1119,149 +1123,150 @@ export default function Dashboard() {
       <div className={`fixed top-0 right-0 w-[500px] h-[500px] ${dashboardMode === 'lab' ? 'bg-emerald-500/10' : 'bg-primary/5'} rounded-full blur-[120px] pointer-events-none transition-all duration-700`} />
       <div className={`fixed bottom-0 left-0 w-[500px] h-[500px] ${dashboardMode === 'lab' ? 'bg-teal-500/5' : 'bg-indigo-500/5'} rounded-full blur-[120px] pointer-events-none transition-all duration-700`} />
 
-      {/* Navbar Overlay */}
-      <nav className="sticky top-0 z-50 w-full border-b border-white/5 bg-background/80 backdrop-blur-3xl">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 h-20 flex items-center justify-between">
-          <Link href="/">
-            <div className="h-14 group cursor-pointer py-0.5">
-              <img
-                src="/branding material/without bg version.png"
-                alt="EventFold"
-                className="h-full w-auto object-contain transition-transform group-hover:scale-110 drop-shadow-[0_0_15px_rgba(255,255,255,0.1)]"
-              />
-            </div>
-          </Link>
-
-          <div className="flex items-center gap-2 md:gap-6 overflow-x-auto no-scrollbar py-2">
-            {dbConnected === false && (
-              <div className="flex flex-col items-end shrink-0">
-                <Dialog>
-                  <DialogTrigger asChild>
-                    <button className="flex items-center gap-2 px-3 py-1.5 md:px-4 md:py-2 bg-destructive/10 border border-destructive/20 rounded-full text-destructive text-[8px] md:text-[10px] font-bold hover:bg-destructive/20 transition-colors cursor-help">
-                      <div className="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-destructive" />
-                      OFFLINE
-                    </button>
-                  </DialogTrigger>
-                  <DialogContent className="sm:max-w-md bg-[#0a0a0b] border-white/10 text-white rounded-3xl">
-                    <DialogHeader>
-                      <DialogTitle className="text-xl font-bold text-destructive">Cloud Connectivity Trace</DialogTitle>
-                      <DialogDescription className="text-white/40">
-                        Diagnostic data from the cinematic engine.
-                      </DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 p-4 font-mono text-[10px]">
-                      <div className="p-3 bg-white/5 rounded-xl border border-white/5">
-                        <p className="text-primary mb-1 uppercase tracking-widest font-black">Environment Metrics</p>
-                        <pre className="text-white/60">{JSON.stringify(healthData?.env, null, 2)}</pre>
-                      </div>
-                      <div className="p-3 bg-white/5 rounded-xl border border-white/5 max-h-40 overflow-auto">
-                        <p className="text-destructive mb-1 uppercase tracking-widest font-black">Connection Error</p>
-                        <p className="text-red-400 break-words">{healthData?.error || "No URL detected. System is running on volatile MemStorage."}</p>
-                      </div>
-                      <div className="pt-2">
-                        <p className="text-[9px] text-white/20 uppercase text-center">Check Vercel Environment Variables for DATABASE_URL</p>
-                      </div>
+      {/* Clean Unified Navbar */}
+      <nav className="sticky top-0 z-50 w-full border-b border-white/5 bg-background/85 backdrop-blur-3xl">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 shrink-0">
+            <Link href="/">
+              <div className="h-11 group cursor-pointer py-0.5">
+                <img
+                  src="/branding material/without bg version.png"
+                  alt="EventFold"
+                  className="h-full w-auto object-contain transition-transform group-hover:scale-105"
+                />
+              </div>
+            </Link>
+            {dbConnected === false ? (
+              <Dialog>
+                <DialogTrigger asChild>
+                  <button className="flex items-center gap-1.5 px-2.5 py-1 bg-destructive/10 border border-destructive/20 rounded-full text-destructive text-[10px] font-bold hover:bg-destructive/20 cursor-help">
+                    <span className="w-1.5 h-1.5 rounded-full bg-destructive" /> OFFLINE
+                  </button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-md bg-[#0a0a0b] border-white/10 text-white rounded-3xl">
+                  <DialogHeader>
+                    <DialogTitle className="text-xl font-bold text-destructive">Cloud Connectivity Trace</DialogTitle>
+                    <DialogDescription className="text-white/40">Diagnostic data from the cinematic engine.</DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4 p-4 font-mono text-[10px]">
+                    <div className="p-3 bg-white/5 rounded-xl border border-white/5">
+                      <p className="text-primary mb-1 uppercase tracking-widest font-black">Environment Metrics</p>
+                      <pre className="text-white/60">{JSON.stringify(healthData?.env, null, 2)}</pre>
                     </div>
-                  </DialogContent>
-                </Dialog>
-              </div>
-            )}
+                    <div className="p-3 bg-white/5 rounded-xl border border-white/5 max-h-40 overflow-auto">
+                      <p className="text-destructive mb-1 uppercase tracking-widest font-black">Connection Error</p>
+                      <p className="text-red-400 break-words">{healthData?.error || "No URL detected. System is running on volatile MemStorage."}</p>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            ) : dbConnected === true ? (
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-emerald-400 text-[10px] font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> CLOUD
+              </span>
+            ) : null}
+          </div>
 
-            {dbConnected === true && (
-              <div className="flex flex-col items-end shrink-0">
-                <div className="flex items-center gap-2 px-3 py-1.5 md:px-4 md:py-2 bg-primary/10 border border-primary/20 rounded-full text-primary text-[8px] md:text-[10px] font-bold">
-                  <div className="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-primary animate-pulse" />
-                  CLOUD
-                </div>
-              </div>
-            )}
+          {/* Center Segmented Tool Tabs (Desktop) */}
+          <div className="hidden md:flex items-center bg-white/[0.04] border border-white/10 rounded-2xl p-1 gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveToolTab('albums');
+                if (window.location.pathname !== '/dashboard') window.history.replaceState({}, '', '/dashboard');
+              }}
+              className={`px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                activeToolTab === 'albums'
+                  ? 'bg-primary text-white shadow-lg shadow-primary/25'
+                  : 'text-white/55 hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" /> 3D Digital Albums
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveToolTab('selection');
+                if (window.location.pathname !== '/selection') window.history.replaceState({}, '', '/selection');
+              }}
+              className={`px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                activeToolTab === 'selection'
+                  ? 'bg-primary text-white shadow-lg shadow-primary/25'
+                  : 'text-white/55 hover:text-white'
+              }`}
+            >
+              <FolderHeart className="w-3.5 h-3.5" /> Photo Selection
+              <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase ${activeToolTab === 'selection' ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                New
+              </span>
+            </button>
+          </div>
 
-            <Link href="/settings">
-              <Button variant="ghost" className="rounded-xl text-white/40 hover:text-white glass border-none shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
-                <SettingsIcon className="w-3.5 h-3.5 mr-2" /> Settings
-              </Button>
-            </Link>
-
-            <ContactModal>
-              <Button variant="ghost" className="rounded-xl text-white/40 hover:text-white glass border-none shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
-                Support
-              </Button>
-            </ContactModal>
-
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button variant="ghost" className="rounded-xl text-white/50 hover:text-white glass border-none shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
-                  <Play className="w-3.5 h-3.5 mr-1.5 text-primary fill-current" /> Tutorial
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-3xl bg-[#0a0a0b] border-white/10 text-white rounded-3xl p-4 sm:p-6">
-                <DialogHeader>
-                  <DialogTitle className="text-lg font-bold flex items-center gap-2">
-                    <Play className="w-4 h-4 text-primary fill-current" /> How to Create a 3D Digital Album
-                  </DialogTitle>
-                  <DialogDescription className="text-white/40 text-xs">
-                    Quick walkthrough covering album upload, customization, and client sharing.
-                  </DialogDescription>
-                </DialogHeader>
-                <DemoVideoPlayer videoId="tj3D99ivEjg" autoPlay className="mt-2" />
-              </DialogContent>
-            </Dialog>
-
-            <Link href="/selection">
-              <Button variant="ghost" className="rounded-xl text-purple-300 hover:text-white bg-primary/15 border border-primary/30 hover:bg-primary/25 shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
-                <FolderHeart className="w-3.5 h-3.5 mr-1.5 text-primary" /> Photo Selection
-              </Button>
-            </Link>
-
+          {/* Right Essential Actions */}
+          <div className="flex items-center gap-2 shrink-0">
             <Link href="/explore">
-              <Button variant="ghost" className="rounded-xl text-white/60 hover:text-white glass border-none shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
+              <Button variant="ghost" className="rounded-xl text-white/60 hover:text-white glass border-none h-9 px-3 text-[11px] font-bold hidden sm:inline-flex">
                 <Search className="w-3.5 h-3.5 mr-1.5 text-emerald-400" /> Directory
               </Button>
             </Link>
 
-            {user?.id && (
-              <Link href={`/studio/${settings?.publicProfileSlug || user.id}`}>
-                <Button variant="ghost" className="rounded-xl text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
-                  <Globe className="w-3.5 h-3.5 mr-1.5" /> Public Profile
-                </Button>
-              </Link>
-            )}
-            
-            {isAdmin && (
-              <Link href="/admin">
-                <Button variant="ghost" className="rounded-xl text-primary font-bold bg-primary/10 border border-primary/20 hover:bg-primary/20 shrink-0 h-9 px-3 text-[10px] uppercase">
-                  Terminal
-                </Button>
-              </Link>
-            )}
-
-            {isAdmin && (
-              <Button
-                variant="ghost"
-                className="rounded-xl text-primary/60 hover:text-primary glass border-none shrink-0 h-9 px-3 text-[10px] uppercase font-bold"
-                onClick={async () => {
-                  if (window.confirm("SYNC DATABASE STRUCTURE?\n\nThis will update your database columns to match the latest features.")) {
-                    const res = await fetch('/api/admin/db-sync', { method: 'POST' });
-                    if (res.ok) alert("Synced!");
-                  }
-                }}
-              >
-                Sync DB
-              </Button>
-            )}
-
-            <Button onClick={() => logout()} variant="ghost" className="rounded-xl text-white/40 hover:text-red-400 glass border-none shrink-0 h-9 px-3 text-[10px] uppercase font-bold">
-              Sign Out
-            </Button>
-
-            <Link href={`/create?mode=${dashboardMode}`}>
-              <Button
-                id="tour-create"
-                className="rounded-xl px-4 md:px-6 shrink-0 h-9 text-[10px] uppercase font-bold bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20"
-              >
-                <Plus className="w-3.5 h-3.5 mr-2" /> New Album
+            <Link href="/settings">
+              <Button variant="ghost" className="rounded-xl text-white/60 hover:text-white glass border-none h-9 px-3 text-[11px] font-bold">
+                <SettingsIcon className="w-3.5 h-3.5 sm:mr-1.5" /> <span className="hidden sm:inline">Settings</span>
               </Button>
             </Link>
+
+            {isAdmin && (
+              <Link href="/admin">
+                <Button variant="ghost" className="rounded-xl text-primary font-bold bg-primary/10 border border-primary/20 hover:bg-primary/20 h-9 px-3 text-[11px]">
+                  Admin
+                </Button>
+              </Link>
+            )}
+
+            <Button onClick={() => logout()} variant="ghost" className="rounded-xl text-white/40 hover:text-red-400 glass border-none h-9 px-2.5 text-[11px] font-bold">
+              <LogOut className="w-3.5 h-3.5" />
+            </Button>
+
+            {activeToolTab === 'albums' ? (
+              <Link href={`/create?mode=${dashboardMode}`}>
+                <Button id="tour-create" className="rounded-xl px-4 h-9 text-xs font-bold bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20">
+                  <Plus className="w-3.5 h-3.5 mr-1.5" /> New Album
+                </Button>
+              </Link>
+            ) : (
+              <Button
+                type="button"
+                onClick={() => setSelectionCreateSignal((s) => s + 1)}
+                className="rounded-xl px-4 h-9 text-xs font-bold bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20"
+              >
+                <Plus className="w-3.5 h-3.5 mr-1.5" /> New Selection
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Mobile Tool Tab Switcher */}
+        <div className="md:hidden px-4 pb-2.5 flex items-center gap-2">
+          <div className="flex-1 grid grid-cols-2 bg-white/[0.04] border border-white/10 rounded-xl p-1 gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveToolTab('albums')}
+              className={`py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                activeToolTab === 'albums' ? 'bg-primary text-white' : 'text-white/55'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" /> 3D Albums
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveToolTab('selection')}
+              className={`py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                activeToolTab === 'selection' ? 'bg-primary text-white' : 'text-white/55'
+              }`}
+            >
+              <FolderHeart className="w-3.5 h-3.5" /> Photo Selection
+            </button>
           </div>
         </div>
       </nav>
@@ -1322,245 +1327,107 @@ export default function Dashboard() {
       )}
 
 
-      <header className="max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-2">
-        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-8">
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-2xl bg-primary/10 flex items-center justify-center border border-primary/20">
-                <Sparkles className="w-5 h-5 text-primary" />
-              </div>
-              <span className="text-xs font-bold font-mono text-primary uppercase tracking-[0.2em]">Dashboard Terminal</span>
-            </div>
-            <div className="flex flex-col md:flex-row md:items-start md:items-center gap-4">
-              <h2 className="text-3xl md:text-5xl font-display font-bold tracking-tight">Welcome back, <span className="text-primary">{user?.name?.split(' ')[0]}</span></h2>
-              {isLabPlan && (
-                <div className="flex bg-white/5 rounded-2xl p-1 border border-white/5 shadow-inner shrink-0 mt-2 md:mt-0">
-                  <button
-                    onClick={() => setDashboardMode('personal')}
-                    className={`rounded-xl px-4 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${dashboardMode === 'personal' ? 'bg-primary text-white shadow-lg' : 'text-white/40 hover:text-white'}`}
-                  >
-                    Personal
-                  </button>
-                  <button
-                    onClick={() => setDashboardMode('lab')}
-                    className={`rounded-xl px-4 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all ${dashboardMode === 'lab' ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/20' : 'text-white/40 hover:text-white'}`}
-                  >
-                    Lab Owner Suite
-                  </button>
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-6">
-              {dbConnected === false && (
-                <div className="hidden lg:flex items-center gap-2 px-3 py-1 bg-red-500/10 border border-red-500/20 rounded-full">
-                  <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                  <span className="text-[10px] font-bold text-red-500 uppercase tracking-widest">Cloud Offline</span>
-                </div>
-              )}
-              {dbConnected === true && (
-                <div className="hidden lg:flex items-center gap-2 px-3 py-1 bg-green-500/10 border border-green-500/20 rounded-full">
-                  <div className="w-1.5 h-1.5 rounded-full bg-green-500" />
-                  <span className="text-[10px] font-bold text-green-500 uppercase tracking-widest">Cloud Active</span>
-                </div>
-              )}
-              <div className="w-px h-6 bg-white/10 mx-2" />
-              <div className="flex flex-wrap items-center gap-4 pt-4">
-                <Button
-                  onClick={() => setReferralOpen(true)}
-                  className="h-10 rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-zinc-950 font-extrabold px-6 border border-yellow-300/30 relative overflow-hidden shadow-lg shadow-amber-500/25 hover:shadow-amber-500/40 active:scale-95 transition-all"
+      <header className="max-w-7xl mx-auto px-4 md:px-8 pt-6 pb-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-2xl md:text-3xl font-display font-bold tracking-tight">
+              Welcome back, <span className="text-primary">{user?.name?.split(' ')[0]}</span>
+            </h2>
+            {isLabPlan && (
+              <div className="flex bg-white/5 rounded-xl p-1 border border-white/10 shrink-0">
+                <button
+                  onClick={() => setDashboardMode('personal')}
+                  className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase tracking-wider transition-all ${dashboardMode === 'personal' ? 'bg-primary text-white shadow' : 'text-white/45 hover:text-white'}`}
                 >
-                  <div className="absolute inset-y-0 w-12 bg-gradient-to-r from-transparent via-white/50 to-transparent -skew-x-20 animate-gold-shine pointer-events-none" />
-                  <Gift className="w-4 h-4 mr-2" /> REFER & EARN
+                  Personal
+                </button>
+                <button
+                  onClick={() => setDashboardMode('lab')}
+                  className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase tracking-wider transition-all ${dashboardMode === 'lab' ? 'bg-emerald-500 text-black shadow' : 'text-white/45 hover:text-white'}`}
+                >
+                  Lab Suite
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Clean Compact Utility Bar */}
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin ? (
+              <span className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-xs font-bold text-cyan-300">
+                <Sparkles className="w-3.5 h-3.5" /> {dashboardMode === 'lab' ? 'Lab Unlimited' : 'Founder Unlimited'}
+              </span>
+            ) : isSubscribed && (user?.plan === 'pro' || user?.plan === 'elite') ? (
+              <span className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-primary/15 border border-primary/25 text-xs font-bold text-purple-200">
+                <Crown className="w-3.5 h-3.5 text-primary" /> {user?.plan === 'elite' ? 'Elite Plan' : 'Pro Unlimited'}
+              </span>
+            ) : (
+              <button
+                type="button"
+                id="tour-credits"
+                onClick={() => setUpgradeModalOpen(true)}
+                className={`inline-flex items-center gap-2 px-3.5 h-9 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  user?.credits === 0
+                    ? 'bg-red-500/10 border-red-500/35 text-red-300 hover:bg-red-500/20'
+                    : 'bg-primary/15 border-primary/30 text-purple-200 hover:bg-primary/25'
+                }`}
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-400" />
+                <span>{user?.credits || 0} Credits · Upgrade</span>
+              </button>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setReferralOpen(true)}
+              className="h-9 px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold gap-1.5"
+            >
+              <Gift className="w-3.5 h-3.5" /> Refer &amp; Earn
+            </Button>
+
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-9 px-3 rounded-xl text-white/60 hover:text-white glass border-none text-xs font-bold gap-1.5">
+                  <Play className="w-3.5 h-3.5 text-primary fill-current" /> Tutorial
                 </Button>
-                <a
-                  href="https://chat.whatsapp.com/KZE9TKpwjCmFY5SP7UDAdf"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="h-10 rounded-full bg-[#25d366] hover:bg-[#20bd5a] text-white font-extrabold px-6 flex items-center gap-2 shadow-lg shadow-[#25d366]/25 hover:shadow-[#25d366]/40 active:scale-95 transition-all text-sm"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-                  JOIN COMMUNITY
-                </a>
-                {isAdmin ? (
-                  dashboardMode === 'lab' ? (
-                    <div className="flex items-center gap-3 px-6 py-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-sm font-bold text-emerald-400 shadow-2xl shadow-emerald-500/10 transition-all hover:scale-[1.02]">
-                      <div className="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center mr-1">
-                        <Sparkles className="w-5 h-5 text-emerald-400" />
-                      </div>
-                      LAB UNLIMITED · FOUNDER ACCESS
-                      <span className="ml-2 px-2 py-0.5 bg-emerald-500 text-white text-[8px] font-black rounded-md tracking-tighter uppercase">Unlimited</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-3 px-6 py-3 bg-cyan-500/10 border border-cyan-500/20 rounded-2xl text-sm font-bold text-cyan-300 shadow-2xl shadow-cyan-500/10 transition-all hover:scale-[1.02]">
-                      <div className="w-8 h-8 rounded-lg bg-cyan-500/20 flex items-center justify-center mr-1">
-                        <Sparkles className="w-5 h-5 text-cyan-400" />
-                      </div>
-                      ADMIN MASTER · UNLIMITED CREDITS
-                      <span className="ml-2 px-2 py-0.5 bg-cyan-500 text-white text-[8px] font-black rounded-md tracking-tighter uppercase">Founder Access</span>
-                    </div>
-                  )
-                ) : (isSubscribed && (user?.plan === 'pro' || user?.plan === 'elite')) ? (
-                  <div className="flex items-center gap-3 px-6 py-3 bg-primary/10 border border-primary/20 rounded-2xl text-sm font-bold text-primary shadow-2xl shadow-primary/10 transition-all hover:scale-[1.01]">
-                    <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center mr-1">
-                      <Crown className="w-5 h-5 text-primary" />
-                    </div>
-                    <div>
-                      <div className="text-[10px] font-bold tracking-tight uppercase opacity-50 mb-0.5">Active Premium Tier</div>
-                      <div className="flex items-center gap-2 font-black leading-none uppercase">
-                        {user?.plan === 'elite' ? 'ELITE LABS' : 'STORYTELLER PRO'} UNLIMITED
-                        <span className="px-1.5 py-0.5 rounded-md bg-primary text-white text-[8px] animate-pulse">ACTIVE</span>
-                      </div>
-                      {user?.subscriptionExpiresAt && (
-                        <div className="text-[9px] text-white/40 mt-1 uppercase tracking-widest font-bold">
-                          Expires: {new Date(user.subscriptionExpiresAt).toLocaleDateString()}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div id="tour-credits" className={`flex items-center gap-2 px-6 py-2 rounded-full text-sm font-bold shadow-xl transition-all ${user?.credits === 0 ? 'bg-red-500/10 border border-red-500/40 text-red-500 shadow-red-500/10 scale-105' : 'bg-primary/10 border border-primary/20 text-primary shadow-primary/10'}`}>
-                      <LayoutGrid className={`w-4 h-4 ${user?.credits === 0 ? 'animate-pulse' : ''}`} />
-                      {user?.credits || 0} ALBUM CREDITS {user?.credits === 0 ? 'REMAINING' : 'AVAILABLE'}
-                    </div>
-                    {user?.subscriptionExpiresAt && !isSubscribed && (
-                      <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-full uppercase tracking-wider">
-                        Subscription Expired
-                      </span>
-                    )}
-                    {/* Unified "Have a code?" widget */}
-                    <div className="flex items-center gap-2 border-l border-white/10 pl-4 ml-2">
-                      {promoValidated && promoType === 'discount' && promoDiscount ? (
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-500/15 border border-emerald-500/30 rounded-full">
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          <span className="text-emerald-400 font-bold text-xs tracking-widest font-mono">{promoCode.toUpperCase()}</span>
-                          <span className="text-emerald-400/70 text-xs">— {promoDiscount}% OFF</span>
-                          <button onClick={clearPromo} className="ml-1 text-white/30 hover:text-white/70 text-xs leading-none">×</button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-1">
-                          <Input
-                            placeholder="Have a code?"
-                            value={promoCode}
-                            onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoError(""); setPromoValidated(false); setPromoDiscount(null); setPromoType(null); }}
-                            onKeyDown={(e) => e.key === "Enter" && applyPromoCode()}
-                            className={`h-10 w-36 text-center uppercase tracking-widest font-mono text-xs bg-black/40 border-white/10 rounded-full focus-visible:ring-1 focus-visible:ring-primary transition-colors ${promoError ? 'border-red-500/50' : ''}`}
-                          />
-                          <Button
-                            onClick={applyPromoCode}
-                            disabled={!promoCode.trim() || promoValidating}
-                            size="sm"
-                            className="h-10 px-4 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/10"
-                          >
-                            {promoValidating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Apply"}
-                          </Button>
-                        </div>
-                      )}
-                      {promoError && (
-                        <span className="text-red-400 text-[10px] max-w-28 leading-tight">{promoError}</span>
-                      )}
-                      <Button
-                        onClick={() => buyAlbumCredit(promoValidated && promoType === 'discount' ? promoCode : undefined)}
-                        className="h-10 rounded-full bg-white/5 backdrop-blur-md text-white hover:bg-white/10 border border-white/10 font-bold px-6 group transition-all"
-                      >
-                        <Plus className="w-4 h-4 mr-2 group-hover:rotate-90 transition-transform" />
-                        BUY 1 CREDIT {promoValidated && promoType === 'discount' && promoDiscount
-                          ? <><span className="ml-2 font-black text-emerald-400">₹{Math.round(99 * (1 - promoDiscount / 100))}</span><span className="ml-1 text-[10px] line-through opacity-40">₹99</span></>
-                          : <><span className="ml-1">(₹99)</span><span className="ml-2 text-[10px] line-through opacity-50">₹199</span></>}
-                      </Button>
-                      <Button
-                        onClick={() => startRazorpayCheckout('monthly', promoValidated && promoType === 'discount' ? promoCode : undefined)}
-                        className="h-10 rounded-full bg-primary hover:bg-primary/90 text-white font-bold px-6 shadow-xl shadow-primary/20 relative group overflow-hidden"
-                      >
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:animate-[shimmer_2s_infinite]" />
-                        <Crown className="w-4 h-4 mr-2" />
-                        MONTHLY {promoValidated && promoType === 'discount' && promoDiscount
-                          ? <><span className="ml-2 font-black text-cyan-300">₹{Math.round(199 * (1 - promoDiscount / 100))}</span><span className="ml-1 text-[10px] line-through opacity-40">₹199</span></>
-                          : <><span className="ml-1">(₹199)</span><span className="ml-2 text-[10px] line-through opacity-70">₹499</span></>}
-                        <span className="absolute -top-1 -right-1 px-2 py-0.5 bg-cyan-400 text-black text-[8px] font-black rounded-full">HOT</span>
-                      </Button>
-                      <Button
-                        onClick={() => startRazorpayCheckout('yearly', promoValidated && promoType === 'discount' ? promoCode : undefined)}
-                        className="h-10 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold px-6 shadow-xl shadow-amber-500/20 relative group overflow-hidden"
-                      >
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:animate-[shimmer_2s_infinite]" />
-                        <Crown className="w-4 h-4 mr-2" />
-                        YEARLY {promoValidated && promoType === 'discount' && promoDiscount
-                          ? <><span className="ml-2 font-black">₹{Math.round(899 * (1 - promoDiscount / 100))}</span><span className="ml-1 text-[10px] line-through opacity-40">₹899</span></>
-                          : <><span className="ml-1">(₹899)</span><span className="ml-2 text-[10px] line-through opacity-70">₹2,388</span></>}
-                        <span className="absolute -top-1 -right-1 px-2 py-0.5 bg-green-400 text-black text-[8px] font-black rounded-full">SAVE 62%</span>
-                      </Button>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-3xl bg-[#0a0a0b] border-white/10 text-white rounded-3xl p-4 sm:p-6">
+                <DialogHeader>
+                  <DialogTitle className="text-lg font-bold flex items-center gap-2">
+                    <Play className="w-4 h-4 text-primary fill-current" /> How to Create a 3D Digital Album
+                  </DialogTitle>
+                  <DialogDescription className="text-white/40 text-xs">
+                    Quick walkthrough covering album upload, customization, and client sharing.
+                  </DialogDescription>
+                </DialogHeader>
+                <DemoVideoPlayer videoId="tj3D99ivEjg" autoPlay className="mt-2" />
+              </DialogContent>
+            </Dialog>
+
+            <ContactModal>
+              <Button variant="ghost" size="sm" className="h-9 px-3 rounded-xl text-white/60 hover:text-white glass border-none text-xs font-bold">
+                Support
+              </Button>
+            </ContactModal>
+
+            <a
+              href="https://chat.whatsapp.com/KZE9TKpwjCmFY5SP7UDAdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-9 px-3 rounded-xl bg-[#25d366]/15 hover:bg-[#25d366]/25 border border-[#25d366]/30 text-[#25d366] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+            >
+              Community
+            </a>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 md:px-8 pt-4">
-        {/* EventFold Studio Tools Suite Switcher */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[10px] font-black uppercase tracking-[0.22em] text-white/40 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-primary" /> EventFold Studio Suite · Select a Tool
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Tool 1: 3D Digital Album Maker (Active) */}
-            <div className="rounded-2xl border border-primary/40 bg-gradient-to-br from-primary/15 via-[#0d0d14] to-black/60 p-4 sm:p-5 flex items-center justify-between gap-4 shadow-lg shadow-primary/10">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-12 h-12 rounded-2xl bg-primary/20 border border-primary/40 flex items-center justify-center text-primary shrink-0">
-                  <LayoutGrid className="w-6 h-6" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-bold text-sm sm:text-base text-white truncate">3D Digital Album Maker</h2>
-                    <span className="px-2 py-0.5 rounded-full bg-primary/25 text-purple-200 text-[9px] font-black uppercase tracking-wider shrink-0">
-                      Active
-                    </span>
-                  </div>
-                  <p className="text-xs text-white/50 truncate mt-0.5">
-                    Cinematic 3D flipbooks, client music &amp; QR sharing
-                  </p>
-                </div>
-              </div>
-              <Link href={`/create?mode=${dashboardMode}`} className="shrink-0">
-                <Button size="sm" className="h-9 px-4 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5">
-                  <Plus className="w-3.5 h-3.5" /> New Album
-                </Button>
-              </Link>
-            </div>
-
-            {/* Tool 2: Client Photo Selection Studio (Opens Clean Light Utility Workspace) */}
-            <Link href="/selection" className="block group">
-              <div className="h-full rounded-2xl border border-indigo-400/25 hover:border-indigo-400/60 bg-gradient-to-br from-slate-900 via-indigo-950/40 to-slate-950 p-4 sm:p-5 flex items-center justify-between gap-4 transition-all duration-300 hover:shadow-xl hover:shadow-indigo-500/10 cursor-pointer">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-12 h-12 rounded-2xl bg-white text-indigo-600 flex items-center justify-center shrink-0 shadow-md group-hover:scale-105 transition-transform">
-                    <FolderHeart className="w-6 h-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h2 className="font-bold text-sm sm:text-base text-white group-hover:text-indigo-200 transition-colors truncate">
-                        Photo Selection Studio
-                      </h2>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-black uppercase tracking-wider shrink-0">
-                        New Tool
-                      </span>
-                    </div>
-                    <p className="text-xs text-white/55 truncate mt-0.5">
-                      Online client selection + 1-click original `.bat` sorter
-                    </p>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-white text-slate-900 group-hover:bg-indigo-50 text-xs font-bold shrink-0 transition-colors">
-                  Open <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
-                </span>
-              </div>
-            </Link>
-          </div>
-        </div>
+      <main className="max-w-7xl mx-auto px-4 md:px-8 pt-2">
+        {activeToolTab === 'selection' ? (
+          <SelectionWorkspace openCreateSignal={selectionCreateSignal} />
+        ) : (
+          <>
 
         <div className="mb-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div>
@@ -1791,6 +1658,94 @@ export default function Dashboard() {
             </AnimatePresence>
           </div>
         )}
+          </>
+        )}
+
+      {/* Upgrade & Credits Modal */}
+      <Dialog open={upgradeModalOpen} onOpenChange={setUpgradeModalOpen}>
+        <DialogContent className="sm:max-w-lg bg-[#0a0a0d] border-white/10 text-white rounded-3xl p-6">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold flex items-center gap-2">
+              <Crown className="w-5 h-5 text-amber-400" /> Credits &amp; Studio Plans
+            </DialogTitle>
+            <DialogDescription className="text-xs text-white/45">
+              {user?.credits || 0} album credits available. Apply a promo code or choose a plan below.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-5 pt-2">
+            {promoValidated && promoType === 'discount' && promoDiscount ? (
+              <div className="flex items-center justify-between px-4 py-2.5 bg-emerald-500/15 border border-emerald-500/30 rounded-xl">
+                <div className="flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-400" />
+                  <span className="text-emerald-400 font-bold text-xs font-mono">{promoCode.toUpperCase()}</span>
+                  <span className="text-emerald-300/80 text-xs">— {promoDiscount}% OFF applied</span>
+                </div>
+                <button type="button" onClick={clearPromo} className="text-white/40 hover:text-white text-xs">Remove</button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Input
+                  placeholder="Have a promo code?"
+                  value={promoCode}
+                  onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoError(""); setPromoValidated(false); setPromoDiscount(null); setPromoType(null); }}
+                  onKeyDown={(e) => e.key === "Enter" && applyPromoCode()}
+                  className="h-10 uppercase tracking-widest font-mono text-xs bg-white/5 border-white/10 rounded-xl"
+                />
+                <Button
+                  type="button"
+                  onClick={applyPromoCode}
+                  disabled={!promoCode.trim() || promoValidating}
+                  className="h-10 px-5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs"
+                >
+                  {promoValidating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Apply"}
+                </Button>
+              </div>
+            )}
+            {promoError && <p className="text-red-400 text-xs">{promoError}</p>}
+
+            <div className="space-y-2.5">
+              <Button
+                type="button"
+                onClick={() => buyAlbumCredit(promoValidated && promoType === 'discount' ? promoCode : undefined)}
+                className="w-full h-12 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold justify-between px-5"
+              >
+                <span>Buy 1 Album Credit</span>
+                <span>
+                  {promoValidated && promoType === 'discount' && promoDiscount
+                    ? `₹${Math.round(99 * (1 - promoDiscount / 100))}`
+                    : '₹99'}
+                </span>
+              </Button>
+              <Button
+                type="button"
+                onClick={() => startRazorpayCheckout('monthly', promoValidated && promoType === 'discount' ? promoCode : undefined)}
+                className="w-full h-12 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold justify-between px-5"
+              >
+                <span className="flex items-center gap-2"><Crown className="w-4 h-4" /> Studio Monthly (Unlimited)</span>
+                <span>
+                  {promoValidated && promoType === 'discount' && promoDiscount
+                    ? `₹${Math.round(199 * (1 - promoDiscount / 100))}/mo`
+                    : '₹199/mo'}
+                </span>
+              </Button>
+              <Button
+                type="button"
+                onClick={() => startRazorpayCheckout('yearly', promoValidated && promoType === 'discount' ? promoCode : undefined)}
+                className="w-full h-12 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold justify-between px-5"
+              >
+                <span className="flex items-center gap-2"><Crown className="w-4 h-4" /> Studio Yearly (Best Value)</span>
+                <span>
+                  {promoValidated && promoType === 'discount' && promoDiscount
+                    ? `₹${Math.round(899 * (1 - promoDiscount / 100))}/yr`
+                    : '₹899/yr'}
+                </span>
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <PublicProfileEditorDialog
         open={profileEditorOpen}
         onOpenChange={setProfileEditorOpen}

@@ -2,7 +2,7 @@ import { Link, useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { motion } from 'framer-motion';
-import { Sparkles, ImagePlus, Eye, Smartphone, Zap, ArrowRight, LayoutGrid, CheckCircle2, ShoppingCart, ShieldCheck, Upload, Share2, BookOpen, Crown, CreditCard, Rocket, Play, Linkedin, Youtube, Palette, MessageCircle, Star, Quote, Camera, Search, Layers } from "lucide-react";
+import { Sparkles, ImagePlus, Eye, Smartphone, Zap, ArrowRight, LayoutGrid, CheckCircle2, ShoppingCart, ShieldCheck, Upload, Share2, BookOpen, Crown, CreditCard, Rocket, Play, Linkedin, Youtube, Palette, MessageCircle, Star, Quote, Camera, Search, Layers, FolderHeart, FileCode2, Heart } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n, LanguageToggle } from "@/lib/i18n";
 import weddingCover from '@assets/generated_images/wedding_album_cover_art.png';
@@ -24,6 +24,7 @@ export default function Home() {
   const { t } = useI18n();
   const [, setLocation] = useLocation();
   const [pricingTab, setPricingTab] = useState<'studio' | 'lab'>('studio');
+  const [heroToolTab, setHeroToolTab] = useState<'albums' | 'selection'>('albums');
   const [promoCode, setPromoCode] = useState('');
   const [directoryQuery, setDirectoryQuery] = useState('');
 
@@ -146,6 +147,16 @@ export default function Home() {
 
         <div className="flex items-center gap-6 md:gap-8">
           <LanguageToggle className="hidden md:flex" />
+          <button
+            type="button"
+            onClick={() => {
+              setHeroToolTab('selection');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="text-sm font-medium text-white/75 hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FolderHeart className="w-3.5 h-3.5 text-primary" /> Photo Selection
+          </button>
           <Link href="/explore" className="text-sm font-medium text-white/70 hover:text-white transition-colors inline-flex items-center gap-1.5">
             <Search className="w-3.5 h-3.5 text-emerald-400" /> Find Creators
           </Link>
@@ -165,8 +176,40 @@ export default function Home() {
 
 
       {/* Hero Section */}
-          <main className="relative pt-8 md:pt-12 pb-16 overflow-hidden">
+          <main className="relative pt-6 md:pt-10 pb-16 overflow-hidden">
             <div className="max-w-7xl mx-auto px-4 md:px-8">
+              {/* Product Tool Switcher Tabs */}
+              <div className="flex justify-center mb-8">
+                <div className="inline-flex bg-white/[0.04] border border-white/10 rounded-2xl p-1.5 gap-1.5 shadow-xl">
+                  <button
+                    type="button"
+                    onClick={() => setHeroToolTab('albums')}
+                    className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                      heroToolTab === 'albums'
+                        ? 'bg-primary text-white shadow-lg shadow-primary/25'
+                        : 'text-white/55 hover:text-white'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" /> 3D Digital Albums
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHeroToolTab('selection')}
+                    className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                      heroToolTab === 'selection'
+                        ? 'bg-primary text-white shadow-lg shadow-primary/25'
+                        : 'text-white/55 hover:text-white'
+                    }`}
+                  >
+                    <FolderHeart className="w-3.5 h-3.5" /> Photo Selection
+                    <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase ${heroToolTab === 'selection' ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                      New
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {heroToolTab === 'albums' ? (
               <div className="flex flex-col items-center text-center gap-6">
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
@@ -240,6 +283,79 @@ export default function Home() {
                   </div>
                 </motion.div>
               </div>
+              ) : (
+              <div className="flex flex-col items-center text-center gap-10">
+                <motion.div
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="max-w-3xl"
+                >
+                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-[10px] font-bold tracking-[0.2em] uppercase mb-4">
+                    <Sparkles className="w-3 h-3" /> No Pendrives · Zero Cloud Bloat
+                  </div>
+                  <h1 className="text-5xl md:text-7xl font-display font-bold leading-[1.05] mb-5 tracking-tighter">
+                    Client Photo Selection{' '}
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FF9933] via-primary to-emerald-400">
+                      Made Effortless.
+                    </span>
+                  </h1>
+                  <p className="text-base md:text-xl text-white/55 mb-8 leading-relaxed max-w-2xl mx-auto">
+                    Upload event folders (auto-compressed ~95% in your browser), let couples select favorites online, and run our 1-click{' '}
+                    <strong className="text-white">.bat sorter script</strong> to separate your original high-res/RAW photos into{' '}
+                    <strong className="text-emerald-400">Selected</strong> &amp; <strong className="text-white/80">Unselected</strong> folders.
+                  </p>
+
+                  <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                    <Link href={user ? '/selection' : '/login'}>
+                      <Button size="lg" className="rounded-[1.25rem] h-14 px-9 text-base bg-primary hover:bg-primary/90 text-white font-bold gap-2 shadow-xl shadow-primary/25">
+                        {user ? 'Open Photo Selection' : 'Try Photo Selection Free'} <ArrowRight className="w-5 h-5" />
+                      </Button>
+                    </Link>
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      onClick={() => setHeroToolTab('albums')}
+                      className="rounded-[1.25rem] h-14 px-8 text-base border-white/10 hover:bg-white/5 text-white font-bold"
+                    >
+                      Explore 3D Digital Albums
+                    </Button>
+                  </div>
+                </motion.div>
+
+                {/* 3-Step Visual Workflow */}
+                <div className="grid md:grid-cols-3 gap-6 w-full max-w-5xl text-left">
+                  <div className="glass rounded-[2rem] border border-white/10 p-7 space-y-4">
+                    <div className="w-12 h-12 rounded-2xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
+                      <Upload className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-lg font-bold">1. Upload Event Folders</h3>
+                    <p className="text-xs text-white/55 leading-relaxed">
+                      Pick folders like <em>Haldi</em>, <em>Mehendi</em>, or <em>Wedding</em>. Photos compress automatically in your browser while preserving exact original filenames.
+                    </p>
+                  </div>
+
+                  <div className="glass rounded-[2rem] border border-white/10 p-7 space-y-4">
+                    <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                      <Heart className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-lg font-bold">2. Couple Selects Online</h3>
+                    <p className="text-xs text-white/55 leading-relaxed">
+                      Send 1 WhatsApp link (optional PIN &amp; limit). Couples tap ❤️ to pick favorites from any phone, add retouch notes, and click <strong>Finalize</strong>.
+                    </p>
+                  </div>
+
+                  <div className="glass rounded-[2rem] border border-white/10 p-7 space-y-4">
+                    <div className="w-12 h-12 rounded-2xl bg-[#FF9933]/15 border border-[#FF9933]/30 flex items-center justify-center text-[#FF9933]">
+                      <FileCode2 className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-lg font-bold">3. 1-Click .bat Original Sorter</h3>
+                    <p className="text-xs text-white/55 leading-relaxed">
+                      Download your tiny sorter script, drop it into your original PC folder, and double-click — originals &amp; RAWs sort into <strong>Selected/</strong> and <strong>Unselected/</strong>.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              )}
             </div>
           </main>
 

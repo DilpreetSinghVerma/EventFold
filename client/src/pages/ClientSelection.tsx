@@ -269,22 +269,22 @@ export default function ClientSelection() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-9 h-9 animate-spin text-indigo-600" />
+      <div className="min-h-screen bg-[#030303] flex items-center justify-center">
+        <Loader2 className="w-10 h-10 animate-spin text-primary opacity-40" />
       </div>
     );
   }
 
   if (notFound || !project) {
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-8 text-center">
-        <ImageIcon className="w-12 h-12 text-slate-300 mb-4" />
-        <h1 className="text-2xl font-bold mb-2">Selection Gallery Not Found</h1>
-        <p className="text-sm text-slate-500 max-w-md mb-6">
+      <div className="min-h-screen bg-[#030303] text-white flex flex-col items-center justify-center p-8 text-center">
+        <ImageIcon className="w-12 h-12 text-white/15 mb-4" />
+        <h1 className="text-2xl font-display font-bold mb-2">Selection Gallery Not Found</h1>
+        <p className="text-sm text-white/45 max-w-md mb-6">
           This photo selection link may have expired or been removed by the studio.
         </p>
         <Link href="/">
-          <Button className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-10 px-6">
+          <Button className="rounded-xl bg-primary hover:bg-primary/90 font-bold text-xs h-10 px-6">
             Explore EventFold Studio
           </Button>
         </Link>
@@ -294,17 +294,17 @@ export default function ClientSelection() {
 
   if (requiresPin) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-slate-100 text-slate-900 flex items-center justify-center p-6">
-        <div className="bg-white max-w-sm w-full rounded-2xl shadow-xl border border-slate-200 p-7 text-center space-y-5">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center mx-auto text-indigo-600">
+      <div className="min-h-screen bg-[#030303] text-white flex items-center justify-center p-6">
+        <div className="glass max-w-sm w-full rounded-3xl border border-white/10 p-7 text-center space-y-5">
+          <div className="w-14 h-14 rounded-2xl bg-primary/15 border border-primary/25 flex items-center justify-center mx-auto text-primary">
             <Lock className="w-7 h-7" />
           </div>
           <div className="space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-indigo-600">
+            <p className="text-[10px] font-black uppercase tracking-widest text-primary">
               {studio?.businessName || 'EventFold Studio'}
             </p>
-            <h1 className="text-xl font-bold text-slate-900">{project.title}</h1>
-            <p className="text-xs text-slate-500">Enter your gallery PIN to select photos</p>
+            <h1 className="text-xl font-display font-bold">{project.title}</h1>
+            <p className="text-xs text-white/45">Enter your gallery PIN to select photos</p>
           </div>
 
           <form
@@ -318,11 +318,11 @@ export default function ClientSelection() {
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
               placeholder="Enter PIN..."
-              className="h-12 text-center font-mono text-lg tracking-widest bg-white border-slate-300 text-slate-900 rounded-lg"
+              className="h-12 text-center font-mono text-lg tracking-widest bg-white/5 border-white/10 rounded-xl"
               autoFocus
             />
-            {pinError && <p className="text-xs text-red-600 font-medium">Incorrect PIN. Please try again.</p>}
-            <Button type="submit" className="w-full h-11 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
+            {pinError && <p className="text-xs text-red-400">Incorrect PIN. Please try again.</p>}
+            <Button type="submit" className="w-full h-11 rounded-xl bg-primary hover:bg-primary/90 font-bold">
               Open Gallery
             </Button>
           </form>
@@ -332,148 +332,135 @@ export default function ClientSelection() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-24">
-      {/* Sticky Crisp White Studio Header */}
-      <header className="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#030303] text-white selection:bg-primary/30 pb-28">
+      {/* Sticky Studio & Progress Header */}
+      <header className="sticky top-0 z-30 bg-[#050508]/90 backdrop-blur-xl border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {studio?.businessLogo ? (
               <img
                 src={studio.businessLogo}
                 alt={studio.businessName}
-                className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                className="w-10 h-10 rounded-full object-cover border border-white/15 shrink-0"
               />
             ) : (
-              <div className="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold shrink-0">
+              <div className="w-10 h-10 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center font-bold text-primary shrink-0">
                 {(studio?.businessName || 'E').charAt(0).toUpperCase()}
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 truncate">
+              <p className="text-[10px] font-black uppercase tracking-widest text-primary truncate">
                 {studio?.businessName || 'Photography Studio'}
               </p>
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">{project.title}</h1>
+              <h1 className="text-base sm:text-lg font-display font-bold truncate">{project.title}</h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="px-3.5 py-2 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
-              <span className="text-emerald-600">{selectedCount}</span>
+            <div className="px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold">
+              <span className="text-emerald-400">{selectedCount}</span>
               {project.maxSelections ? (
-                <span className="text-slate-500"> / {project.maxSelections}</span>
+                <span className="text-white/45"> / {project.maxSelections}</span>
               ) : (
-                <span className="text-slate-500"> / {photos.length}</span>
+                <span className="text-white/45"> / {photos.length}</span>
               )}{' '}
-              <span className="hidden sm:inline text-slate-500">Selected</span>
+              <span className="hidden sm:inline text-white/50">Selected</span>
             </div>
 
             {isFinalized ? (
               studio?.contactWhatsApp ? (
                 <a href={buildStudioWhatsAppUrl()} target="_blank" rel="noopener noreferrer">
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-[#25d366] hover:bg-[#20bd5a] text-white font-semibold text-xs cursor-pointer shadow-xs"
-                  >
+                  <Button className="h-10 px-4 rounded-xl bg-[#25d366] hover:bg-[#20bd5a] text-white font-bold text-xs gap-1.5">
                     <MessageCircle className="w-4 h-4 fill-current" /> Notify Studio
-                  </button>
+                  </Button>
                 </a>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 text-xs font-bold">
                   <CheckCircle2 className="w-4 h-4" /> Finalized
                 </span>
               )
             ) : (
-              <button
+              <Button
                 type="button"
                 disabled={selectedCount === 0}
                 onClick={() => setConfirmOpen(true)}
-                className="inline-flex items-center gap-1.5 h-10 px-4 sm:px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-semibold text-xs cursor-pointer shadow-xs"
+                className="h-10 px-4 sm:px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1.5 disabled:opacity-40"
               >
                 <CheckCircle2 className="w-4 h-4" /> Finalize Selection
-              </button>
+              </Button>
             )}
           </div>
         </div>
-
-        {/* Folder Tabs Sub-bar (matching ID Card Collector Class Tabs) */}
-        {photos.length > 0 && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 py-2">
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
-              {folderNames.map((fn) => {
-                const fc = folderCounts.get(fn);
-                const active = activeFolder === fn;
-                return (
-                  <button
-                    key={fn}
-                    type="button"
-                    onClick={() => setActiveFolder(fn)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition cursor-pointer ${
-                      active
-                        ? 'bg-indigo-50 border-indigo-300 text-indigo-800'
-                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{fn}</span>
-                    {fn !== 'All' && fc ? (
-                      <span
-                        className={`text-[11px] px-1.5 py-0.5 rounded-full ${
-                          active ? 'bg-indigo-200/70 text-indigo-900' : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {fc.selected}/{fc.total}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {(['all', 'selected', 'unselected'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setFilterMode(m)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize border transition cursor-pointer ${
-                    filterMode === m
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                      : 'bg-white text-slate-600 hover:bg-slate-50 border-slate-200'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+      <main className="max-w-7xl mx-auto px-4 md:px-8 pt-6 space-y-6">
         {isFinalized && (
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm text-emerald-900">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-sm text-emerald-200">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
               <span>
                 <strong>Selection Finalized!</strong> You selected <strong>{selectedCount}</strong> photos.{' '}
-                {studio?.businessName || 'Your studio'} can now sort your original photos automatically.
+                {studio?.businessName || 'Your studio'} can now sort your originals automatically.
               </span>
             </div>
             {studio?.contactWhatsApp && (
               <a href={buildStudioWhatsAppUrl()} target="_blank" rel="noopener noreferrer">
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#25d366] hover:bg-[#20bd5a] text-white font-semibold text-xs shrink-0 cursor-pointer"
-                >
+                <Button size="sm" className="h-9 rounded-xl bg-[#25d366] hover:bg-[#20bd5a] text-white font-bold text-xs gap-1.5 shrink-0">
                   <MessageCircle className="w-3.5 h-3.5 fill-current" /> Send Confirmation on WhatsApp
-                </button>
+                </Button>
               </a>
             )}
           </div>
         )}
 
+        {/* Folder Tabs + Filter Bar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 glass rounded-2xl border border-white/10 p-3.5">
+          <div className="flex flex-wrap gap-1.5">
+            {folderNames.map((fn) => {
+              const fc = folderCounts.get(fn);
+              return (
+                <button
+                  key={fn}
+                  type="button"
+                  onClick={() => setActiveFolder(fn)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    activeFolder === fn
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-white/5 text-white/60 hover:text-white border-white/10'
+                  }`}
+                >
+                  {fn}
+                  {fn !== 'All' && fc ? (
+                    <span className="ml-1.5 text-[10px] opacity-75">
+                      ({fc.selected}/{fc.total})
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {(['all', 'selected', 'unselected'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setFilterMode(m)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize border cursor-pointer ${
+                  filterMode === m
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
+                    : 'bg-white/5 text-white/50 hover:text-white border-white/10'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Photo Grid */}
         {filteredPhotos.length === 0 ? (
-          <div className="py-24 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200 shadow-xs">
+          <div className="py-24 text-center text-white/40 text-sm glass rounded-3xl border border-white/10">
             No photos in this view yet.
           </div>
         ) : (
@@ -483,15 +470,15 @@ export default function ClientSelection() {
               return (
                 <div
                   key={photo.id}
-                  className={`group relative rounded-xl overflow-hidden border bg-white transition-all ${
+                  className={`group relative rounded-2xl overflow-hidden border bg-[#0b0b10] transition-all ${
                     selected
-                      ? 'border-emerald-500 ring-2 ring-emerald-500/30 shadow-sm'
-                      : 'border-slate-200 hover:border-slate-300 shadow-xs'
+                      ? 'border-emerald-500 ring-2 ring-emerald-500/35'
+                      : 'border-white/10 hover:border-white/25'
                   }`}
                 >
                   <div
                     onClick={() => photo.filePath && setLightboxIndex(idx)}
-                    className={`aspect-[4/5] overflow-hidden flex items-center justify-center bg-slate-100 ${photo.filePath ? 'cursor-pointer' : ''}`}
+                    className={`aspect-[4/5] overflow-hidden flex items-center justify-center bg-white/[0.03] ${photo.filePath ? 'cursor-pointer' : ''}`}
                   >
                     {photo.filePath ? (
                       <img
@@ -501,7 +488,7 @@ export default function ClientSelection() {
                         loading="lazy"
                       />
                     ) : (
-                      <span className="text-[11px] text-slate-400 px-3 text-center">
+                      <span className="text-[11px] text-white/35 px-3 text-center">
                         Preview archived by studio
                       </span>
                     )}
@@ -514,22 +501,22 @@ export default function ClientSelection() {
                       e.stopPropagation();
                       toggleSelectPhoto(photo);
                     }}
-                    className={`absolute top-2.5 right-2.5 h-8 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md transition-all cursor-pointer ${
+                    className={`absolute top-2.5 right-2.5 h-9 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-lg transition-all cursor-pointer ${
                       selected
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-white/90 hover:bg-white text-slate-800 border border-slate-200 backdrop-blur-xs'
+                        ? 'bg-emerald-500 text-black'
+                        : 'bg-black/65 hover:bg-black/85 text-white border border-white/20 backdrop-blur-md'
                     }`}
                   >
                     <Heart className={`w-3.5 h-3.5 ${selected ? 'fill-current' : ''}`} />
                     {selected ? 'Selected' : 'Select'}
                   </button>
 
-                  <div className="px-2.5 py-2 bg-white border-t border-slate-100 flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-mono text-slate-600 truncate">
+                  <div className="px-2.5 py-2 bg-black/80 border-t border-white/5 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono text-white/60 truncate">
                       {photo.originalFilename}
                     </span>
                     {photo.clientNote && (
-                      <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title={photo.clientNote} />
+                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" title={photo.clientNote} />
                     )}
                   </div>
                 </div>
@@ -539,13 +526,13 @@ export default function ClientSelection() {
         )}
       </main>
 
-      {/* Fullscreen Lightbox (dark backdrop for accurate photo viewing) */}
+      {/* Lightbox Modal */}
       {lightboxPhoto && lightboxIndex !== null && (
-        <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex flex-col text-white">
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-xl flex flex-col">
           <div className="px-4 sm:px-6 py-4 flex items-center justify-between border-b border-white/10">
             <div className="min-w-0">
-              <p className="text-xs font-mono text-white/85 truncate">{lightboxPhoto.originalFilename}</p>
-              <p className="text-[11px] text-white/50">
+              <p className="text-xs font-mono text-white/80 truncate">{lightboxPhoto.originalFilename}</p>
+              <p className="text-[11px] text-white/40">
                 {lightboxPhoto.folderName} · {lightboxIndex + 1} of {filteredPhotos.length}
               </p>
             </div>
@@ -553,10 +540,10 @@ export default function ClientSelection() {
               <Button
                 type="button"
                 onClick={() => toggleSelectPhoto(lightboxPhoto)}
-                className={`h-10 px-4 rounded-lg font-bold text-xs gap-1.5 ${
+                className={`h-10 px-4 rounded-xl font-bold text-xs gap-1.5 ${
                   lightboxPhoto.isSelected === 1
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                    : 'bg-white text-slate-900 hover:bg-slate-100'
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-black'
+                    : 'bg-white/10 hover:bg-white/20 text-white'
                 }`}
               >
                 <Heart className={`w-4 h-4 ${lightboxPhoto.isSelected === 1 ? 'fill-current' : ''}`} />
@@ -566,7 +553,7 @@ export default function ClientSelection() {
                 type="button"
                 variant="ghost"
                 onClick={() => setLightboxIndex(null)}
-                className="h-10 w-10 p-0 rounded-lg text-white/75 hover:text-white"
+                className="h-10 w-10 p-0 rounded-xl text-white/70 hover:text-white"
               >
                 <X className="w-5 h-5" />
               </Button>
@@ -602,19 +589,19 @@ export default function ClientSelection() {
           </div>
 
           {!isFinalized && (
-            <div className="px-4 sm:px-6 py-3 border-t border-white/10 bg-black/70 flex flex-col sm:flex-row items-center gap-2 max-w-2xl w-full mx-auto">
+            <div className="px-4 sm:px-6 py-3 border-t border-white/10 bg-black/80 flex flex-col sm:flex-row items-center gap-2 max-w-2xl w-full mx-auto">
               <Input
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
                 placeholder="Optional note for studio (e.g. retouch, black & white, print large)..."
-                className="h-10 bg-white/10 border-white/20 text-white placeholder:text-white/50 rounded-lg text-xs"
+                className="h-10 bg-white/5 border-white/10 rounded-xl text-xs"
               />
               <Button
                 type="button"
                 size="sm"
                 disabled={savingNote}
                 onClick={handleSaveNote}
-                className="h-10 px-5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shrink-0 w-full sm:w-auto"
+                className="h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 font-bold text-xs shrink-0 w-full sm:w-auto"
               >
                 {savingNote ? 'Saving...' : 'Save Note'}
               </Button>
@@ -625,25 +612,25 @@ export default function ClientSelection() {
 
       {/* Finalize Confirmation Dialog */}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent className="sm:max-w-md bg-white border-slate-200 text-slate-900 rounded-2xl p-6">
+        <DialogContent className="sm:max-w-md bg-[#0a0a0d] border-white/10 text-white rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-emerald-600" /> Finalize Your Photo Selection?
+            <DialogTitle className="text-lg font-bold flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-emerald-400" /> Finalize Your Photo Selection?
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              You have selected <strong className="text-slate-900">{selectedCount}</strong> out of{' '}
-              <strong className="text-slate-900">{photos.length}</strong> photos. Once finalized, your studio will be ready to sort and process your original files.
+            <DialogDescription className="text-xs text-white/55">
+              You have selected <strong className="text-white">{selectedCount}</strong> out of{' '}
+              <strong className="text-white">{photos.length}</strong> photos. Once finalized, your studio will be ready to sort and process your original files.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2.5 pt-4">
-            <Button type="button" variant="ghost" onClick={() => setConfirmOpen(false)} className="rounded-lg text-slate-500 hover:text-slate-900">
+            <Button type="button" variant="ghost" onClick={() => setConfirmOpen(false)} className="rounded-xl text-white/50">
               Keep Reviewing
             </Button>
             <Button
               type="button"
               disabled={finalizing}
               onClick={handleFinalize}
-              className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6"
+              className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold px-6"
             >
               {finalizing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
               Yes, Finalize ({selectedCount})
