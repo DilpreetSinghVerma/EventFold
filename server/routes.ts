@@ -1003,7 +1003,8 @@ export function registerRoutes(
         ...req.body,
         userId: userId,
         expiresAt: expiresAt,
-        isLabAlbum: isCreatingLabAlbum ? 1 : 0
+        isLabAlbum: isCreatingLabAlbum ? 1 : 0,
+        showInPortfolio: isCreatingLabAlbum ? 0 : (req.body?.showInPortfolio ? 1 : 0),
       });
 
       // Deduct credit if required (for Free/unsubscribed users or Lab Owners)
@@ -1658,9 +1659,18 @@ export function registerRoutes(
             s?.studioYoutube?.trim() ||
             s?.studioWebsite?.trim()
         );
+        const hasBrandOrContact = Boolean(s?.businessLogo?.trim() || s?.contactWhatsApp?.trim());
+        const isActivePaid =
+          Boolean(u.plan && u.plan !== "free") &&
+          (!u.subscriptionExpiresAt || new Date(u.subscriptionExpiresAt) > now);
 
-        // Exclude blank/unconfigured accounts so public search stays high-signal
-        if (userPublicAlbums.length === 0 && !hasCustomName && !hasProfileFields) {
+        // Require real showcase or verifiable contact/profile info so blank signups don't clutter search
+        if (
+          userPublicAlbums.length === 0 &&
+          !hasProfileFields &&
+          !(hasCustomName && hasBrandOrContact) &&
+          !isActivePaid
+        ) {
           continue;
         }
 
@@ -1689,15 +1699,15 @@ export function registerRoutes(
 
         const totalViews = userPublicAlbums.reduce((sum, a) => sum + (a.views || 0), 0);
         const albumCount = userPublicAlbums.length;
-        const isActivePaid =
-          Boolean(u.plan && u.plan !== "free") &&
-          (!u.subscriptionExpiresAt || new Date(u.subscriptionExpiresAt) > now);
 
         const featureScore =
-          albumCount * 25 +
-          (hasProfileFields ? 18 : 0) +
+          albumCount * 35 +
+          (hasProfileFields ? 25 : 0) +
+          (s?.studioSlug ? 20 : 0) +
+          (s?.studioLocation ? 15 : 0) +
           (s?.studioCoverUrl ? 12 : 0) +
           (s?.businessLogo ? 8 : 0) +
+          (s?.contactWhatsApp ? 6 : 0) +
           (isActivePaid ? 14 : 0) +
           Math.min(totalViews, 1000) * 0.05;
 

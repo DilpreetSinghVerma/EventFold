@@ -5,7 +5,7 @@ import { useDropzone } from 'react-dropzone';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ChevronLeft, ChevronRight, ImagePlus, X, Loader2, Calendar, Layout, Palette, ArrowRight, Eye, Trash2, Heart, Sparkles, Building2, UploadCloud, Lock, Play, Video, ArrowLeft, CheckCircle2, CloudUpload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImagePlus, X, Loader2, Calendar, Layout, Palette, ArrowRight, Eye, Trash2, Heart, Sparkles, Building2, UploadCloud, Lock, Play, Video, ArrowLeft, CheckCircle2, CloudUpload, Globe } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/lib/auth';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -116,6 +116,7 @@ export default function CreateAlbum() {
     sheetCustomHeight: string;
     sheetCustomMode: string;
     bgMusicChoice: 'upload' | 'sample' | 'none';
+    showInPortfolio: boolean;
   }>({
     title: '',
     date: new Date().toISOString().split('T')[0],
@@ -132,6 +133,7 @@ export default function CreateAlbum() {
     sheetCustomHeight: '',
     sheetCustomMode: 'page',
     bgMusicChoice: 'sample',
+    showInPortfolio: false,
   });
 
   const [showOtherSizes, setShowOtherSizes] = useState(false);
@@ -404,6 +406,7 @@ export default function CreateAlbum() {
             theme: formData.theme,
             password: formData.password || null,
             isLabAlbum: isLabMode ? 1 : 0,
+            showInPortfolio: !isLabMode && formData.showInPortfolio ? 1 : 0,
             sheetSize: formData.sheetSize,
             sheetCustomWidth: formData.sheetSize === 'custom' && formData.sheetCustomWidth ? parseInt(formData.sheetCustomWidth) : null,
             sheetCustomHeight: formData.sheetSize === 'custom' && formData.sheetCustomHeight ? parseInt(formData.sheetCustomHeight) : null,
@@ -1251,7 +1254,27 @@ export default function CreateAlbum() {
                   </div>
                 </div>
 
-                <div className="pt-10 flex flex-col md:flex-row gap-4 justify-between items-center border-t border-white/5">
+                {!isLabMode && (
+                  <label className="mt-6 flex items-start gap-3.5 p-4 sm:p-5 rounded-2xl bg-emerald-500/[0.06] border border-emerald-500/20 hover:border-emerald-500/40 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={formData.showInPortfolio}
+                      onChange={(e) => setFormData({ ...formData, showInPortfolio: e.target.checked })}
+                      className="mt-1 h-4 w-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                    />
+                    <div className="space-y-1">
+                      <span className="text-sm font-bold text-white flex items-center gap-2">
+                        <Globe className="w-4 h-4 text-emerald-400" />
+                        Feature on my Public Profile &amp; Directory
+                      </span>
+                      <p className="text-xs text-white/50 leading-relaxed">
+                        Showcase this album on <span className="font-mono text-emerald-300">/studio/{studioSettings?.publicProfileSlug || 'your-studio'}</span> so couples &amp; studios searching <span className="font-mono text-white/70">/explore</span> can preview your work.{formData.password ? ' (Your client password protection will still stay active.)' : ''}
+                      </p>
+                    </div>
+                  </label>
+                )}
+
+                <div className="pt-8 flex flex-col md:flex-row gap-4 justify-between items-center border-t border-white/5">
                   <Button variant="ghost" className="rounded-xl h-14 px-8 text-muted-foreground w-full md:w-auto" onClick={() => setStep(1)}>Prerequisites</Button>
                   <Button
                     onClick={handleSubmit}

@@ -1485,6 +1485,11 @@ export default function Dashboard() {
                     <p className="text-xs text-white/50 truncate max-w-[240px] font-mono">
                       /studio/{publicSlug}
                     </p>
+                    {liveCount === 0 && (
+                      <p className="text-[10px] text-amber-300/80 mt-0.5">
+                        Tip: Click &ldquo;Add to Public Profile&rdquo; on any album below
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
