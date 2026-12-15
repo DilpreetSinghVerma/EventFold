@@ -318,6 +318,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
   const [activeToolTab, setActiveToolTab] = useState<'albums' | 'selection'>(initialTool);
   const [selectionCreateSignal, setSelectionCreateSignal] = useState(0);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [upgradeContext, setUpgradeContext] = useState<'all' | 'selection'>('all');
   const [albums, setAlbums] = useState<any[]>([]);
   const [dashboardMode, setDashboardMode] = useState<'personal' | 'lab'>('personal');
   const [loading, setLoading] = useState(true);
@@ -1366,7 +1367,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
               <button
                 type="button"
                 id="tour-credits"
-                onClick={() => setUpgradeModalOpen(true)}
+                onClick={() => { setUpgradeContext('all'); setUpgradeModalOpen(true); }}
                 className={`inline-flex items-center gap-2 px-3.5 h-9 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                   user?.credits === 0
                     ? 'bg-red-500/10 border-red-500/35 text-red-300 hover:bg-red-500/20'
@@ -1429,7 +1430,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
         {activeToolTab === 'selection' ? (
           <SelectionWorkspace
             openCreateSignal={selectionCreateSignal}
-            onOpenUpgrade={() => setUpgradeModalOpen(true)}
+            onOpenUpgrade={() => { setUpgradeContext('selection'); setUpgradeModalOpen(true); }}
             maxPhotosPerProject={isAdmin || isSubscribed ? 3000 : 100}
             isSubscribedUser={Boolean(isAdmin || isSubscribed)}
           />
@@ -1673,10 +1674,13 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
         <DialogContent className="sm:max-w-lg bg-[#0a0a0d] border-white/10 text-white rounded-3xl p-6">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold flex items-center gap-2">
-              <Crown className="w-5 h-5 text-amber-400" /> Credits &amp; Studio Plans
+              <Crown className="w-5 h-5 text-amber-400" />{' '}
+              {upgradeContext === 'selection' ? 'Studio Subscription Plans' : 'Credits & Studio Plans'}
             </DialogTitle>
             <DialogDescription className="text-xs text-white/45">
-              {user?.credits || 0} album credits available. Apply a promo code or choose a plan below.
+              {upgradeContext === 'selection'
+                ? 'Choose a Monthly or Yearly plan for unlimited Photo Selection (up to 3,000 photos/event) + 3D Digital Albums.'
+                : `${user?.credits || 0} album credits available. Apply a promo code or choose a plan below.`}
             </DialogDescription>
           </DialogHeader>
 
@@ -1712,6 +1716,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
             {promoError && <p className="text-red-400 text-xs">{promoError}</p>}
 
             <div className="space-y-2.5">
+              {upgradeContext !== 'selection' && (
               <Button
                 type="button"
                 onClick={() => buyAlbumCredit(promoValidated && promoType === 'discount' ? promoCode : undefined)}
@@ -1724,6 +1729,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
                     : '₹99'}
                 </span>
               </Button>
+              )}
               <Button
                 type="button"
                 onClick={() => startRazorpayCheckout('monthly', promoValidated && promoType === 'discount' ? promoCode : undefined)}
