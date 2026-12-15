@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import {
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -22,6 +23,7 @@ import {
   RotateCcw,
   Sparkles,
   X,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -72,6 +74,8 @@ export default function ClientSelection() {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [swipeAnim, setSwipeAnim] = useState<'none' | 'accept' | 'reject'>('none');
+  const [swipeDragX, setSwipeDragX] = useState(0);
   const dragStateRef = useRef<{
     isDragging: boolean;
     moved: boolean;
@@ -208,8 +212,8 @@ export default function ClientSelection() {
     }
   };
 
-  const toggleSelectPhoto = useCallback(
-    async (photo: PublicPhoto) => {
+  const setPhotoSelection = useCallback(
+    async (photo: PublicPhoto, nextVal: 0 | 1): Promise<boolean> => {
       if (!projectId || isFinalized) {
         if (isFinalized) {
           toast({
@@ -217,10 +221,11 @@ export default function ClientSelection() {
             description: 'Contact your studio if you need to unlock and change photos.',
           });
         }
-        return;
+        return false;
       }
 
-      const nextVal = photo.isSelected === 1 ? 0 : 1;
+      if (photo.isSelected === nextVal) return true;
+
       setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, isSelected: nextVal } : p)));
 
       try {
@@ -241,14 +246,67 @@ export default function ClientSelection() {
             title: err.error || 'Could not update selection',
             variant: 'destructive',
           });
+          return false;
         }
+        return true;
       } catch {
         setPhotos((prev) =>
           prev.map((p) => (p.id === photo.id ? { ...p, isSelected: photo.isSelected } : p))
         );
+        return false;
       }
     },
     [projectId, isFinalized, activePin, toast]
+  );
+
+  const toggleSelectPhoto = useCallback(
+    async (photo: PublicPhoto) => {
+      const nextVal: 0 | 1 = photo.isSelected === 1 ? 0 : 1;
+      await setPhotoSelection(photo, nextVal);
+    },
+    [setPhotoSelection]
+  );
+
+  const handleTinderDecision = useCallback(
+    async (decision: 'accept' | 'reject') => {
+      if (!lightboxPhoto || lightboxIndex === null || swipeAnim !== 'none') return;
+      if (isFinalized) return;
+
+      const targetVal: 0 | 1 = decision === 'accept' ? 1 : 0;
+      const willLeaveFilteredList =
+        (filterMode === 'unselected' && targetVal === 1 && lightboxPhoto.isSelected !== 1) ||
+        (filterMode === 'selected' && targetVal === 0 && lightboxPhoto.isSelected === 1);
+      const currentFilteredLen = filteredPhotos.length;
+
+      setSwipeAnim(decision);
+      setSwipeDragX(0);
+
+      const ok = await setPhotoSelection(lightboxPhoto, targetVal);
+      if (!ok) {
+        setSwipeAnim('none');
+        return;
+      }
+
+      setTimeout(() => {
+        setSwipeAnim('none');
+        setSwipeDragX(0);
+        if (willLeaveFilteredList) {
+          const nextLen = currentFilteredLen - 1;
+          if (nextLen <= 0) {
+            setLightboxIndex(null);
+            toast({ title: 'All caught up in this view!' });
+          } else {
+            setLightboxIndex(Math.min(lightboxIndex, nextLen - 1));
+          }
+        } else if (lightboxIndex < currentFilteredLen - 1) {
+          setLightboxIndex(lightboxIndex + 1);
+        } else {
+          setLightboxIndex(null);
+          toast({ title: 'Finished reviewing all photos!' });
+        }
+      }, 260);
+    },
+    [lightboxPhoto, lightboxIndex, swipeAnim, isFinalized, filterMode, filteredPhotos.length, setPhotoSelection, toast]
   );
 
   useEffect(() => {
@@ -519,7 +577,7 @@ export default function ClientSelection() {
             })}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(['all', 'selected', 'unselected'] as const).map((m) => (
               <button
                 key={m}
@@ -534,6 +592,15 @@ export default function ClientSelection() {
                 {m}
               </button>
             ))}
+            {!isFinalized && filteredPhotos.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(0)}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-500 to-primary text-white shadow-lg shadow-emerald-500/20 flex items-center gap-1.5 cursor-pointer hover:opacity-95"
+              >
+                <Zap className="w-3.5 h-3.5 fill-current" /> Swipe Mode
+              </button>
+            )}
           </div>
         </div>
 
@@ -703,19 +770,32 @@ export default function ClientSelection() {
                 );
                 setZoomScale(nextScale);
                 if (nextScale === 1) setPanOffset({ x: 0, y: 0 });
-              } else if (e.touches.length === 1 && dragStateRef.current.isDragging && zoomScale > 1) {
+              } else if (e.touches.length === 1 && dragStateRef.current.isDragging) {
                 const dx = e.touches[0].clientX - dragStateRef.current.startX;
                 const dy = e.touches[0].clientY - dragStateRef.current.startY;
                 if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragStateRef.current.moved = true;
-                setPanOffset({
-                  x: dragStateRef.current.originX + dx,
-                  y: dragStateRef.current.originY + dy,
-                });
+                if (zoomScale > 1) {
+                  setPanOffset({
+                    x: dragStateRef.current.originX + dx,
+                    y: dragStateRef.current.originY + dy,
+                  });
+                } else if (!isFinalized && Math.abs(dx) > Math.abs(dy)) {
+                  setSwipeDragX(dx);
+                }
               }
             }}
             onTouchEnd={() => {
               dragStateRef.current.pinchStartDist = null;
               dragStateRef.current.isDragging = false;
+              if (zoomScale === 1 && !isFinalized) {
+                if (swipeDragX > 85) {
+                  handleTinderDecision('accept');
+                } else if (swipeDragX < -85) {
+                  handleTinderDecision('reject');
+                } else {
+                  setSwipeDragX(0);
+                }
+              }
             }}
             onMouseDown={(e) => {
               if (zoomScale <= 1) return;
@@ -750,28 +830,75 @@ export default function ClientSelection() {
               </button>
             )}
 
-            <img
-              src={lightboxPhoto.filePath}
-              alt={lightboxPhoto.originalFilename}
-              onClick={() => {
-                if (dragStateRef.current.moved) {
-                  dragStateRef.current.moved = false;
-                  return;
-                }
-                toggleTapZoom();
-              }}
-              draggable={false}
-              style={{
-                transform: `translate3d(${panOffset.x}px, ${panOffset.y}px, 0) scale(${zoomScale})`,
-              }}
-              className={`max-h-full max-w-full object-contain rounded-lg select-none transition-transform duration-150 ${
-                zoomScale > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+            <div
+              className={`relative max-h-full max-w-full flex items-center justify-center rounded-2xl transition-all ${
+                swipeAnim === 'accept'
+                  ? 'duration-250 ease-out opacity-0 ring-4 ring-emerald-400 shadow-[0_0_95px_rgba(16,185,129,0.95)]'
+                  : swipeAnim === 'reject'
+                    ? 'duration-250 ease-out opacity-0 ring-4 ring-red-500 shadow-[0_0_95px_rgba(239,68,68,0.95)]'
+                    : swipeDragX > 35
+                      ? 'ring-2 ring-emerald-400/70 shadow-[0_0_50px_rgba(16,185,129,0.45)]'
+                      : swipeDragX < -35
+                        ? 'ring-2 ring-red-500/70 shadow-[0_0_50px_rgba(239,68,68,0.45)]'
+                        : 'duration-150'
               }`}
-            />
+              style={
+                zoomScale === 1
+                  ? {
+                      transform:
+                        swipeAnim === 'accept'
+                          ? 'translate3d(160px, -18px, 0) rotate(12deg) scale(0.94)'
+                          : swipeAnim === 'reject'
+                            ? 'translate3d(-160px, -18px, 0) rotate(-12deg) scale(0.94)'
+                            : `translate3d(${swipeDragX}px, 0, 0) rotate(${(swipeDragX / 24).toFixed(1)}deg)`,
+                    }
+                  : undefined
+              }
+            >
+              <img
+                src={lightboxPhoto.filePath}
+                alt={lightboxPhoto.originalFilename}
+                onClick={() => {
+                  if (dragStateRef.current.moved) {
+                    dragStateRef.current.moved = false;
+                    return;
+                  }
+                  toggleTapZoom();
+                }}
+                draggable={false}
+                style={
+                  zoomScale > 1
+                    ? {
+                        transform: `translate3d(${panOffset.x}px, ${panOffset.y}px, 0) scale(${zoomScale})`,
+                      }
+                    : undefined
+                }
+                className={`max-h-[66vh] sm:max-h-[72vh] max-w-full object-contain rounded-2xl select-none transition-transform duration-150 ${
+                  zoomScale > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+                }`}
+              />
 
-            {zoomScale === 1 && (
-              <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 border border-white/10 text-[10px] text-white/70 backdrop-blur-md">
-                Tap or pinch photo to zoom
+              {/* Green / Red Electric Lightning Flash Overlay */}
+              {(swipeAnim === 'accept' || swipeDragX > 55) && (
+                <div className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-tr from-emerald-500/35 via-emerald-400/15 to-transparent flex items-center justify-center">
+                  <div className="w-20 h-20 rounded-full bg-emerald-500/90 text-black flex items-center justify-center shadow-[0_0_50px_rgba(16,185,129,1)] animate-pulse">
+                    <Zap className="w-9 h-9 fill-current" />
+                  </div>
+                </div>
+              )}
+
+              {(swipeAnim === 'reject' || swipeDragX < -55) && (
+                <div className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-tl from-red-500/35 via-red-400/15 to-transparent flex items-center justify-center">
+                  <div className="w-20 h-20 rounded-full bg-red-500/90 text-white flex items-center justify-center shadow-[0_0_50px_rgba(239,68,68,1)] animate-pulse">
+                    <Zap className="w-9 h-9 fill-current" />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {zoomScale === 1 && swipeAnim === 'none' && swipeDragX === 0 && (
+              <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 border border-white/10 text-[10px] text-white/65 backdrop-blur-md whitespace-nowrap">
+                Tap/pinch to zoom · Swipe or tap ✕ / ✓ below
               </div>
             )}
 
@@ -787,22 +914,56 @@ export default function ClientSelection() {
           </div>
 
           {!isFinalized && (
-            <div className="px-4 sm:px-6 py-3 border-t border-white/10 bg-black/80 flex flex-col sm:flex-row items-center gap-2 max-w-2xl w-full mx-auto">
-              <Input
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-                placeholder="Optional note for studio (e.g. retouch, black & white, print large)..."
-                className="h-10 bg-white/5 border-white/10 rounded-xl text-xs"
-              />
-              <Button
-                type="button"
-                size="sm"
-                disabled={savingNote}
-                onClick={handleSaveNote}
-                className="h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 font-bold text-xs shrink-0 w-full sm:w-auto"
-              >
-                {savingNote ? 'Saving...' : 'Save Note'}
-              </Button>
+            <div className="px-4 sm:px-6 pb-4 pt-2 border-t border-white/10 bg-black/90 space-y-3 max-w-2xl w-full mx-auto">
+              {/* Thumb-Friendly Tinder Action Buttons */}
+              <div className="flex items-center justify-center gap-6">
+                <button
+                  type="button"
+                  disabled={swipeAnim !== 'none'}
+                  onClick={() => handleTinderDecision('reject')}
+                  className="w-16 h-16 rounded-full bg-red-500/15 hover:bg-red-500/30 active:scale-95 border-2 border-red-500/60 text-red-400 flex items-center justify-center shadow-[0_0_28px_rgba(239,68,68,0.28)] transition-all cursor-pointer disabled:opacity-50"
+                  title="Skip / Reject (Left)"
+                >
+                  <X className="w-7 h-7 stroke-[2.75]" />
+                </button>
+
+                <div className="text-center min-w-[72px]">
+                  <p className="text-[11px] font-bold text-white/80">
+                    {lightboxIndex + 1} / {filteredPhotos.length}
+                  </p>
+                  <p className={`text-[10px] font-bold ${lightboxPhoto.isSelected === 1 ? 'text-emerald-400' : 'text-white/40'}`}>
+                    {lightboxPhoto.isSelected === 1 ? 'Selected ✓' : 'Not picked'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={swipeAnim !== 'none'}
+                  onClick={() => handleTinderDecision('accept')}
+                  className="w-16 h-16 rounded-full bg-emerald-500/20 hover:bg-emerald-500/35 active:scale-95 border-2 border-emerald-400/70 text-emerald-300 flex items-center justify-center shadow-[0_0_28px_rgba(16,185,129,0.35)] transition-all cursor-pointer disabled:opacity-50"
+                  title="Select Photo (Right)"
+                >
+                  <Check className="w-7 h-7 stroke-[3]" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Input
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  placeholder="Optional note (e.g. retouch, B&W, print large)..."
+                  className="h-9 bg-white/5 border-white/10 rounded-xl text-xs"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={savingNote}
+                  onClick={handleSaveNote}
+                  className="h-9 px-4 rounded-xl bg-primary hover:bg-primary/90 font-bold text-xs shrink-0"
+                >
+                  {savingNote ? 'Saving...' : 'Save'}
+                </Button>
+              </div>
             </div>
           )}
         </div>
