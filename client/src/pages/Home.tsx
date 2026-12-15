@@ -622,9 +622,9 @@ export default function Home() {
                         <span className="text-sm font-medium text-white/20">/ album</span>
                       </div>
                       <div className="space-y-3">
-                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> Full 3D Cinematic Engine</div>
+                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> 1 3D Digital Album Credit</div>
+                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> 1 Free Selection Trial (100 photos)</div>
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> Theme-Specific Soundtracks</div>
-                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> Password Protection</div>
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> Secure Lifetime Hosting</div>
                       </div>
                       <Button onClick={() => user ? buyAlbumCredit(promoCode) : setLocation('/login')} className="w-full h-12 rounded-xl bg-white/5 hover:bg-white/10 text-white border border-white/10 font-bold">
@@ -652,7 +652,7 @@ export default function Home() {
                       </div>
                       <div className="space-y-3">
                         <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> <strong>Unlimited</strong> 3D Projects (Max 3/day)</div>
-                        <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> <strong>Unlimited</strong> Photo Selection Events</div>
+                        <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> <strong>Unlimited</strong> Photo Selection (3,000/event)</div>
                         <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> Custom Business Logo</div>
                         <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> Direct WhatsApp Booking</div>
                       </div>
@@ -710,7 +710,7 @@ export default function Home() {
                       </div>
                       <div className="space-y-3">
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> <strong>50 credits</strong> added/month</div>
-                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> <strong>No daily upload limits</strong></div>
+                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> <strong>Unlimited</strong> Photo Selection (3,000/event)</div>
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Custom branding per client album</div>
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Secure Lifetime Hosting</div>
                       </div>
@@ -739,7 +739,7 @@ export default function Home() {
                       </div>
                       <div className="space-y-3">
                         <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> <strong>300 credits</strong> added instantly</div>
-                        <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> <strong>No daily upload limits</strong></div>
+                        <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> <strong>Unlimited</strong> Photo Selection (3,000/event)</div>
                         <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Custom branding per client album</div>
                         <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Secure Lifetime Hosting</div>
                       </div>
@@ -767,7 +767,7 @@ export default function Home() {
                       </div>
                       <div className="space-y-3">
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> <strong>600 credits</strong> added instantly</div>
-                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> <strong>No daily upload limits</strong></div>
+                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> <strong>Unlimited</strong> Photo Selection (3,000/event)</div>
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Custom branding per client album</div>
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Secure Lifetime Hosting</div>
                       </div>
