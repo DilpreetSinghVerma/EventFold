@@ -17,6 +17,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Crown,
   Download,
   ExternalLink,
   FileCode2,
@@ -133,8 +134,10 @@ function getSevenDayWindow(iso?: string | null): { label: string; pct: number; e
 
 export function SelectionWorkspace({
   openCreateSignal = 0,
+  onOpenUpgrade,
 }: {
   openCreateSignal?: number;
+  onOpenUpgrade?: () => void;
 }) {
   const { toast } = useToast();
 
@@ -164,6 +167,10 @@ export function SelectionWorkspace({
   const [workspaceStep, setWorkspaceStep] = useState<'upload' | 'share' | 'sort'>('upload');
   const [copiedLink, setCopiedLink] = useState(false);
   const [includeRaw, setIncludeRaw] = useState(true);
+  const [upgradePrompt, setUpgradePrompt] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -244,6 +251,16 @@ export function SelectionWorkspace({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 403) {
+          setCreateOpen(false);
+          setUpgradePrompt({
+            title: 'Unlock Unlimited Selection Events',
+            description:
+              data.message ||
+              'Free accounts include 1 trial event (up to 100 photos). Upgrade to any Monthly or Yearly plan for unlimited events.',
+          });
+          return;
+        }
         toast({
           title: data.error || 'Could not create project',
           description: data.message,
@@ -353,6 +370,15 @@ export function SelectionWorkspace({
         });
         if (!saveRes.ok) {
           const err = await saveRes.json().catch(() => ({}));
+          if (saveRes.status === 403) {
+            setUpgradePrompt({
+              title: 'Upload Up to 3,000 Photos Per Event',
+              description:
+                err.message ||
+                'Free trial allows up to 100 photos. Upgrade to any Monthly or Yearly subscription to upload up to 3,000 photos per event.',
+            });
+            return;
+          }
           throw new Error(err.message || err.error || 'Failed to save uploaded photos');
         }
       }
@@ -1113,6 +1139,62 @@ export function SelectionWorkspace({
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Friendly Upgrade Prompt Dialog */}
+      <Dialog open={Boolean(upgradePrompt)} onOpenChange={(open) => { if (!open) setUpgradePrompt(null); }}>
+        <DialogContent className="sm:max-w-md bg-[#0a0a0d] border border-amber-500/25 text-white rounded-3xl p-6 shadow-[0_20px_60px_rgba(245,158,11,0.12)]">
+          <div className="flex flex-col items-center text-center space-y-4 pt-2">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400/25 to-primary/25 border border-amber-400/30 flex items-center justify-center">
+              <Crown className="w-7 h-7 text-amber-400" />
+            </div>
+
+            <div className="space-y-1.5">
+              <DialogTitle className="text-xl font-display font-bold">
+                {upgradePrompt?.title || 'Upgrade Your Studio Plan'}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-white/60 leading-relaxed">
+                {upgradePrompt?.description}
+              </DialogDescription>
+            </div>
+
+            <div className="w-full rounded-2xl bg-white/[0.03] border border-white/10 p-4 text-left space-y-2 text-xs text-white/80">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span><strong>Unlimited</strong> Photo Selection Events</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Up to <strong>3,000 photos</strong> per event</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span><strong>Unlimited</strong> 3D Digital Albums included</span>
+              </div>
+            </div>
+
+            <div className="w-full flex flex-col sm:flex-row gap-2.5 pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setUpgradePrompt(null)}
+                className="sm:flex-1 h-11 rounded-xl text-white/55 hover:text-white"
+              >
+                Maybe Later
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  setUpgradePrompt(null);
+                  onOpenUpgrade?.();
+                }}
+                className="sm:flex-[1.5] h-11 rounded-xl bg-gradient-to-r from-amber-500 to-primary hover:opacity-95 text-white font-bold text-xs gap-2 shadow-lg shadow-primary/20"
+              >
+                <Crown className="w-4 h-4" /> Upgrade Subscription
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

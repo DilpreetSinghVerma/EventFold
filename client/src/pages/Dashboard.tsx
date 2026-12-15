@@ -1427,7 +1427,10 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
 
       <main className="max-w-7xl mx-auto px-4 md:px-8 pt-2">
         {activeToolTab === 'selection' ? (
-          <SelectionWorkspace openCreateSignal={selectionCreateSignal} />
+          <SelectionWorkspace
+            openCreateSignal={selectionCreateSignal}
+            onOpenUpgrade={() => setUpgradeModalOpen(true)}
+          />
         ) : (
           <>
 
