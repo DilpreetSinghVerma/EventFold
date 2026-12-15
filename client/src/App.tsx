@@ -100,20 +100,52 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/login">
-        {user ? (user.isVerified === 1 ? <Redirect to="/dashboard" /> : <Redirect to="/verify" />) : <Login />}
+        {user ? (
+          user.isVerified === 1 ? (
+            <Redirect
+              to={(() => {
+                const next = sessionStorage.getItem("postLoginRedirect");
+                if (next === "/selection") {
+                  sessionStorage.removeItem("postLoginRedirect");
+                  return "/selection";
+                }
+                return "/dashboard";
+              })()}
+            />
+          ) : (
+            <Redirect to="/verify" />
+          )
+        ) : (
+          <Login />
+        )}
       </Route>
       <Route path="/verify" component={AuthVerify} />
 
 
       {/* Protected Routes */}
       <Route path="/dashboard">
-        {user ? (user.isVerified === 1 ? <Dashboard /> : <Redirect to="/verify" />) : <Redirect to="/login" />}
+        {user ? (
+          user.isVerified === 1 ? (
+            (() => {
+              const next = sessionStorage.getItem("postLoginRedirect");
+              if (next === "/selection") {
+                sessionStorage.removeItem("postLoginRedirect");
+                return <Redirect to="/selection" />;
+              }
+              return <Dashboard />;
+            })()
+          ) : (
+            <Redirect to="/verify" />
+          )
+        ) : (
+          <Redirect to="/login" />
+        )}
       </Route>
       <Route path="/create">
         {user ? (user.isVerified === 1 ? <CreateAlbum /> : <Redirect to="/verify" />) : <Redirect to="/login" />}
       </Route>
       <Route path="/selection">
-        {user ? (user.isVerified === 1 ? <Dashboard initialTool="selection" /> : <Redirect to="/verify" />) : <Redirect to="/login" />}
+        {user ? (user.isVerified === 1 ? <Dashboard initialTool="selection" /> : <Redirect to="/verify" />) : <Redirect to="/login?next=/selection" />}
       </Route>
       <Route path="/select/:id" component={ClientSelection} />
       <Route path="/settings">

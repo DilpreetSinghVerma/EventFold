@@ -20,9 +20,18 @@ export default function Login() {
     const [resetEmail, setResetEmail] = useState("");
     const [resetCode, setResetCode] = useState("");
     const [newPassword, setNewPassword] = useState("");
+    const [isSelectionContext, setIsSelectionContext] = useState(() => {
+        const nextParam = new URLSearchParams(window.location.search).get("next");
+        return nextParam === "/selection" || sessionStorage.getItem("postLoginRedirect") === "/selection";
+    });
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
+        const nextParam = params.get("next");
+        if (nextParam === "/selection") {
+            sessionStorage.setItem("postLoginRedirect", "/selection");
+            setIsSelectionContext(true);
+        }
         const ref = params.get("ref");
         if (ref) {
             sessionStorage.setItem("referralCode", ref);
@@ -67,7 +76,9 @@ export default function Login() {
                     sessionStorage.removeItem("referralCode");
                     sessionStorage.setItem("showNewUserWelcome", "true");
                 }
-                window.location.href = "/dashboard";
+                const nextDest = sessionStorage.getItem("postLoginRedirect") === "/selection" ? "/selection" : "/dashboard";
+                sessionStorage.removeItem("postLoginRedirect");
+                window.location.href = nextDest;
             } else {
                 const data = await res.json();
                 toast({ 
@@ -165,15 +176,34 @@ export default function Login() {
                         <h1 className="text-5xl font-display font-bold tracking-tighter">EventFold</h1>
                     </div>
                     <p className="text-white/40 text-lg max-w-xs mx-auto leading-relaxed">
-                        The elite standard for professional cinematic album delivery.
+                        {isSelectionContext
+                            ? "Pendrive-free client photo selection with 1-click Selected/ sorting."
+                            : "The elite standard for professional cinematic album delivery."}
                     </p>
                 </div>
+
+                {isSelectionContext && (
+                    <div className="mb-5 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-primary/15 to-transparent border border-emerald-500/30 p-4 text-center space-y-1">
+                        <p className="text-[11px] font-black uppercase tracking-widest text-emerald-300 flex items-center justify-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5" /> Photo Selection Studio · 1 Free Event Included
+                        </p>
+                        <p className="text-xs text-white/70">
+                            Sign in or create a free account to open Photo Selection directly.
+                        </p>
+                    </div>
+                )}
 
                 <Card className="glass border-white/5 rounded-[3rem] overflow-hidden shadow-[0_32px_80px_-16px_rgba(0,0,0,0.8)]">
                     <CardContent className="p-10 space-y-8">
                         <div className="text-center space-y-2">
                             <h2 className="text-2xl font-bold tracking-tight">
-                                {resetMode !== 'none' ? "Reset Password" : (isRegister ? "Create Account" : "Studio Portal")}
+                                {resetMode !== 'none'
+                                    ? "Reset Password"
+                                    : isRegister
+                                        ? "Create Account"
+                                        : isSelectionContext
+                                            ? "Open Photo Selection"
+                                            : "Studio Portal"}
                             </h2>
                             <p className="text-white/40 text-sm">
                                 {resetMode === 'forgot' ? "Enter your email to receive a reset code." : 
