@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  FolderOpen,
   Heart,
   Image as ImageIcon,
   Loader2,
@@ -505,48 +506,66 @@ export default function ClientSelection() {
           </div>
         )}
 
-        {/* Folder Tabs + Filter Bar */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 glass rounded-2xl border border-white/10 p-3.5">
-          <div className="flex flex-wrap gap-1.5">
-            {folderNames.map((fn) => {
-              const fc = folderCounts.get(fn);
-              return (
+        {/* Big Event Folder Tabs + Filter Bar */}
+        <div className="space-y-3">
+          {folderNames.length > 2 && (
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+              {folderNames.map((fn) => {
+                const fc = folderCounts.get(fn);
+                const isActive = activeFolder === fn;
+                const picked = fn === 'All' ? selectedCount : fc?.selected || 0;
+                const total = fn === 'All' ? photos.length : fc?.total || 0;
+                return (
+                  <button
+                    key={fn}
+                    type="button"
+                    onClick={() => setActiveFolder(fn)}
+                    className={`shrink-0 min-w-[132px] sm:min-w-[155px] px-4 py-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-primary/20 border-primary text-white shadow-lg shadow-primary/20'
+                        : 'glass border-white/10 text-white/70 hover:text-white hover:border-white/25'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <FolderOpen className={`w-4 h-4 shrink-0 ${isActive ? 'text-primary' : 'text-white/40'}`} />
+                      <span
+                        className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                          picked > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-white/50'
+                        }`}
+                      >
+                        {picked}/{total}
+                      </span>
+                    </div>
+                    <p className="text-sm font-extrabold truncate">
+                      {fn === 'All' ? 'All Events' : fn}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 glass rounded-2xl border border-white/10 px-3.5 py-2.5">
+            <span className="text-xs font-bold text-white/60">
+              Showing <strong className="text-white">{activeFolder === 'All' ? 'All Events' : activeFolder}</strong> ({filteredPhotos.length} photos)
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              {(['all', 'selected', 'unselected'] as const).map((m) => (
                 <button
-                  key={fn}
+                  key={m}
                   type="button"
-                  onClick={() => setActiveFolder(fn)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                    activeFolder === fn
-                      ? 'bg-primary text-white border-primary'
-                      : 'bg-white/5 text-white/60 hover:text-white border-white/10'
+                  onClick={() => setFilterMode(m)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold capitalize border cursor-pointer ${
+                    filterMode === m
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
+                      : 'bg-white/5 text-white/50 hover:text-white border-white/10'
                   }`}
                 >
-                  {fn}
-                  {fn !== 'All' && fc ? (
-                    <span className="ml-1.5 text-[10px] opacity-75">
-                      ({fc.selected}/{fc.total})
-                    </span>
-                  ) : null}
+                  {m}
                 </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {(['all', 'selected', 'unselected'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setFilterMode(m)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize border cursor-pointer ${
-                  filterMode === m
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
-                    : 'bg-white/5 text-white/50 hover:text-white border-white/10'
-                }`}
-              >
-                {m}
-              </button>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
 

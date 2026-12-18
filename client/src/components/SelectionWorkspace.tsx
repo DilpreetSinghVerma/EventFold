@@ -202,7 +202,7 @@ export function SelectionWorkspace({
     }
   }, [activeProjectId]);
 
-  const loadProjectDetail = useCallback(async (projectId: string) => {
+  const loadProjectDetail = useCallback(async (projectId: string, preserveStep = false) => {
     setLoadingPhotos(true);
     try {
       const res = await fetch(`/api/selection/projects/${projectId}`);
@@ -211,13 +211,15 @@ export function SelectionWorkspace({
       setActiveProject(data.project);
       setPhotos(data.photos || []);
       setActiveFolderTab('All');
-      const fetchedPhotos: SelectionPhotoItem[] = data.photos || [];
-      if (data.project?.status === 'finalized') {
-        setWorkspaceStep('sort');
-      } else if (fetchedPhotos.length > 0) {
-        setWorkspaceStep('share');
-      } else {
-        setWorkspaceStep('upload');
+      if (!preserveStep) {
+        const fetchedPhotos: SelectionPhotoItem[] = data.photos || [];
+        if (data.project?.status === 'finalized') {
+          setWorkspaceStep('sort');
+        } else if (fetchedPhotos.length > 0) {
+          setWorkspaceStep('share');
+        } else {
+          setWorkspaceStep('upload');
+        }
       }
     } finally {
       setLoadingPhotos(false);
@@ -406,7 +408,7 @@ export function SelectionWorkspace({
         title: `Uploaded ${imageFiles.length} compressed photos`,
         description: `Space saved: ${savedPct}% (${formatBytes(totalOrigBytes)} → ${formatBytes(totalCompressedBytes)})`,
       });
-      await Promise.all([loadProjectDetail(activeProjectId), loadProjects(activeProjectId)]);
+      await Promise.all([loadProjectDetail(activeProjectId, true), loadProjects(activeProjectId)]);
     } catch (err: any) {
       toast({
         title: 'Upload interrupted',
@@ -482,6 +484,11 @@ export function SelectionWorkspace({
   }, [photos, activeFolderTab, filterMode]);
 
   const selectedCount = useMemo(() => photos.filter((p) => p.isSelected === 1).length, [photos]);
+  const selectedFolderCount = useMemo(
+    () => new Set(photos.filter((p) => p.isSelected === 1).map((p) => p.folderName || 'All Photos')).size,
+    [photos]
+  );
+  const isMultiFolderZip = selectedFolderCount > 1;
   const clientShareUrl = activeProject ? `${window.location.origin}/select/${activeProject.id}` : '';
   const windowCountdown = useMemo(
     () => getSevenDayWindow(activeProject?.previewsExpireAt),
@@ -740,7 +747,7 @@ export function SelectionWorkspace({
 
                     <div className="space-y-2">
                       <Label className="text-[10px] font-bold uppercase tracking-widest text-white/40">
-                        Select Folder / Event
+                        Select Event / Folder to Upload Into (Add as many as you want)
                       </Label>
                       <div className="flex flex-wrap gap-1.5">
                         {FOLDER_PRESETS.map((preset) => (
@@ -765,6 +772,22 @@ export function SelectionWorkspace({
                         className="h-9 bg-white/5 border-white/10 rounded-xl text-xs max-w-xs"
                       />
                     </div>
+
+                    {folderCounts.size > 0 && (
+                      <div className="rounded-xl bg-black/35 border border-white/10 px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="text-white/50 font-semibold">Added Folders:</span>
+                        {Array.from(folderCounts.entries()).map(([fn, cnt]) => (
+                          <button
+                            key={fn}
+                            type="button"
+                            onClick={() => setFolderName(fn)}
+                            className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold hover:bg-emerald-500/25 cursor-pointer"
+                          >
+                            {fn} ({cnt})
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap gap-2.5 pt-1">
                       <input
@@ -946,7 +969,8 @@ export function SelectionWorkspace({
                         onClick={() => downloadSorterScript('bat')}
                         className="h-11 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-2 disabled:opacity-40"
                       >
-                        <Download className="w-4 h-4" /> Windows Sorter (.bat)
+                        <Download className="w-4 h-4" />{' '}
+                        {isMultiFolderZip ? `Windows Sorter ZIP (${selectedFolderCount} folders)` : 'Windows Sorter (.bat)'}
                       </Button>
                       <Button
                         type="button"
@@ -955,7 +979,8 @@ export function SelectionWorkspace({
                         onClick={() => downloadSorterScript('sh')}
                         className="h-11 px-5 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-white font-bold text-xs gap-2 disabled:opacity-40"
                       >
-                        <Download className="w-4 h-4" /> Mac Script (.command)
+                        <Download className="w-4 h-4" />{' '}
+                        {isMultiFolderZip ? `Mac Sorter ZIP (${selectedFolderCount} folders)` : 'Mac Script (.command)'}
                       </Button>
                       <Button
                         type="button"
@@ -964,9 +989,14 @@ export function SelectionWorkspace({
                         onClick={() => downloadSorterScript('txt')}
                         className="h-11 px-3 rounded-xl text-xs text-white/55 hover:text-white disabled:opacity-40"
                       >
-                        List (.txt)
+                        {isMultiFolderZip ? 'Lists ZIP (.zip)' : 'List (.txt)'}
                       </Button>
                     </div>
+                    {isMultiFolderZip && (
+                      <p className="text-[11px] text-emerald-300/85">
+                        Includes {selectedFolderCount} separate script files named after each folder inside one ZIP.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
