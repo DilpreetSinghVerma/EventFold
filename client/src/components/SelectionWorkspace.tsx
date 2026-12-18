@@ -28,6 +28,7 @@ import {
   Loader2,
   Lock,
   MessageCircle,
+  Pencil,
   Plus,
   Share2,
   Trash2,
@@ -192,6 +193,15 @@ export function SelectionWorkspace({
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newForm, setNewForm] = useState({
+    title: '',
+    clientName: '',
+    clientWhatsApp: '',
+    maxSelections: '',
+    pinCode: '',
+  });
+  const [editOpen, setEditOpen] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
     title: '',
     clientName: '',
     clientWhatsApp: '',
@@ -479,6 +489,46 @@ export function SelectionWorkspace({
     }
   };
 
+  const openEditDialog = () => {
+    if (!activeProject) return;
+    setEditForm({
+      title: activeProject.title || '',
+      clientName: activeProject.clientName || '',
+      clientWhatsApp: activeProject.clientWhatsApp || '',
+      maxSelections: activeProject.maxSelections ? String(activeProject.maxSelections) : '',
+      pinCode: activeProject.pinCode || '',
+    });
+    setEditOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeProject || !editForm.title.trim()) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`/api/selection/projects/${activeProject.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: editForm.title.trim(),
+          clientName: editForm.clientName.trim() || null,
+          clientWhatsApp: editForm.clientWhatsApp.trim() || null,
+          maxSelections: editForm.maxSelections ? parseInt(editForm.maxSelections, 10) : null,
+          pinCode: editForm.pinCode.trim() || null,
+        }),
+      });
+      if (!res.ok) {
+        toast({ title: 'Could not update event settings', variant: 'destructive' });
+        return;
+      }
+      setEditOpen(false);
+      toast({ title: 'Event settings & limit updated!' });
+      await Promise.all([loadProjectDetail(activeProject.id, true), loadProjects(activeProject.id)]);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleToggleLockStatus = async () => {
     if (!activeProject) return;
     const nextStatus = activeProject.status === 'finalized' ? 'active' : 'finalized';
@@ -698,11 +748,27 @@ export function SelectionWorkspace({
                     <p className="text-xs text-white/50 mt-1">
                       <strong className="text-white">{selectedCount}</strong> of{' '}
                       <strong className="text-white">{photos.length}</strong> selected
-                      {activeProject.maxSelections ? ` · Target: ${activeProject.maxSelections}` : ''}
+                      {' · '}
+                      <button
+                        type="button"
+                        onClick={openEditDialog}
+                        className="text-primary hover:underline font-semibold cursor-pointer"
+                      >
+                        {activeProject.maxSelections ? `Limit: ${activeProject.maxSelections} (Edit)` : 'No limit (Set limit)'}
+                      </button>
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={openEditDialog}
+                      className="h-9 rounded-xl border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold gap-1.5"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit Limit
+                    </Button>
                     <Link href={`/select/${activeProject.id}`}>
                       <Button
                         type="button"
@@ -1240,6 +1306,82 @@ export function SelectionWorkspace({
               <Button type="submit" disabled={creating} className="rounded-xl bg-primary hover:bg-primary/90 font-bold px-6">
                 {creating ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                 Create Project
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Event & Selection Limit Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="sm:max-w-md bg-[#0a0a0d] border-white/10 text-white rounded-3xl p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">Edit Event &amp; Selection Limit</DialogTitle>
+            <DialogDescription className="text-xs text-white/45">
+              Increase or remove the client&apos;s selection limit anytime — changes take effect immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveEdit} className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs uppercase tracking-wider text-white/50">Selection Limit (Leave blank for Unlimited)</Label>
+              <Input
+                type="number"
+                min={1}
+                value={editForm.maxSelections}
+                onChange={(e) => setEditForm((p) => ({ ...p, maxSelections: e.target.value }))}
+                placeholder="e.g. 200 (or blank for unlimited)"
+                className="bg-white/5 border-white/10 rounded-xl h-11"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs uppercase tracking-wider text-white/50">Event / Project Title *</Label>
+              <Input
+                value={editForm.title}
+                onChange={(e) => setEditForm((p) => ({ ...p, title: e.target.value }))}
+                className="bg-white/5 border-white/10 rounded-xl h-10"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs uppercase tracking-wider text-white/50">Client Name</Label>
+                <Input
+                  value={editForm.clientName}
+                  onChange={(e) => setEditForm((p) => ({ ...p, clientName: e.target.value }))}
+                  placeholder="Optional"
+                  className="bg-white/5 border-white/10 rounded-xl h-10"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs uppercase tracking-wider text-white/50">Client WhatsApp</Label>
+                <Input
+                  value={editForm.clientWhatsApp}
+                  onChange={(e) => setEditForm((p) => ({ ...p, clientWhatsApp: e.target.value }))}
+                  placeholder="+91..."
+                  className="bg-white/5 border-white/10 rounded-xl h-10"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs uppercase tracking-wider text-white/50">Client PIN</Label>
+              <Input
+                value={editForm.pinCode}
+                onChange={(e) => setEditForm((p) => ({ ...p, pinCode: e.target.value }))}
+                placeholder="Optional PIN"
+                className="bg-white/5 border-white/10 rounded-xl h-10"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setEditOpen(false)} className="rounded-xl text-white/50">
+                Cancel
+              </Button>
+              <Button type="submit" disabled={savingEdit} className="rounded-xl bg-primary hover:bg-primary/90 font-bold px-6">
+                {savingEdit ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                Save Changes
               </Button>
             </div>
           </form>

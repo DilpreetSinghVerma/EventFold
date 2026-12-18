@@ -224,6 +224,14 @@ export default function ClientSelection() {
 
       if (photo.isSelected === nextVal) return true;
 
+      if (nextVal === 1 && project?.maxSelections && selectedCount >= project.maxSelections) {
+        toast({
+          title: `Selection limit reached (${project.maxSelections} photos)`,
+          description: 'Please contact your studio if you want them to increase your photo limit.',
+        });
+        return false;
+      }
+
       setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, isSelected: nextVal } : p)));
 
       try {
@@ -254,7 +262,7 @@ export default function ClientSelection() {
         return false;
       }
     },
-    [projectId, isFinalized, activePin, toast]
+    [projectId, isFinalized, activePin, toast, project?.maxSelections, selectedCount]
   );
 
   const toggleSelectPhoto = useCallback(
