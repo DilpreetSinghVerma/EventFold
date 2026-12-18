@@ -68,12 +68,49 @@ const FOLDER_PRESETS = ['Haldi', 'Mehendi', 'Sangeet', 'Wedding', 'Reception', '
 
 async function compressPhotoForSelection(file: File): Promise<{ blob: Blob; originalBytes: number; compressedBytes: number }> {
   const originalBytes = file.size;
+  const MAX_DIM = 1000;
+  const QUALITY = 0.68;
+
+  // Fast off-main-thread decode via createImageBitmap when supported
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const probe = await createImageBitmap(file);
+      let width = probe.width;
+      let height = probe.height;
+      if (width > height) {
+        if (width > MAX_DIM) {
+          height = Math.round((height * MAX_DIM) / width);
+          width = MAX_DIM;
+        }
+      } else if (height > MAX_DIM) {
+        width = Math.round((width * MAX_DIM) / height);
+        height = MAX_DIM;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(width, 1);
+      canvas.height = Math.max(height, 1);
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(probe, 0, 0, canvas.width, canvas.height);
+        probe.close();
+        const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', QUALITY));
+        if (blob) {
+          return { blob, originalBytes, compressedBytes: blob.size };
+        }
+      } else {
+        probe.close();
+      }
+    } catch {
+      // Fall back to Image() below
+    }
+  }
+
   return new Promise((resolve) => {
     const img = new Image();
     const objectUrl = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      const MAX_DIM = 1200;
       let { width, height } = img;
       if (width > height) {
         if (width > MAX_DIM) {
@@ -103,7 +140,7 @@ async function compressPhotoForSelection(file: File): Promise<{ blob: Blob; orig
           }
         },
         'image/jpeg',
-        0.72
+        QUALITY
       );
     };
     img.onerror = () => {
@@ -317,76 +354,95 @@ export function SelectionWorkspace({
     setUploadProgress({ done: 0, total, savedBytes: 0, origBytes: 0 });
 
     try {
-      const BATCH_SIZE = 50;
-      for (let start = 0; start < imageFiles.length; start += BATCH_SIZE) {
-        const batch = imageFiles.slice(start, start + BATCH_SIZE);
+      // 1. Fetch all presigned R2 URLs upfront in parallel chunks of 120
+      const PRESIGN_CHUNK = 120;
+      const presignChunks: Promise<{ uploadUrl: string; finalUrl: string }[]>[] = [];
+      for (let start = 0; start < imageFiles.length; start += PRESIGN_CHUNK) {
+        const count = Math.min(PRESIGN_CHUNK, imageFiles.length - start);
+        presignChunks.push(
+          fetch('/api/s3-presigned-urls/bulk', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              files: Array.from({ length: count }, () => ({
+                folder: `selection/${activeProjectId}`,
+                contentType: 'image/jpeg',
+              })),
+            }),
+          }).then(async (r) => {
+            if (!r.ok) throw new Error('Failed to get upload URLs');
+            const d = await r.json();
+            return d.urls;
+          })
+        );
+      }
+      const allUrls = (await Promise.all(presignChunks)).flat();
 
-        const compressedBatch = await Promise.all(
-          batch.map(async (file, idx) => {
-            const { blob, originalBytes, compressedBytes } = await compressPhotoForSelection(file);
-            totalOrigBytes += originalBytes;
-            totalCompressedBytes += compressedBytes;
+      // 2. Streaming 8-worker pool: each worker compresses 1 photo and immediately uploads it to R2
+      const uploadedRecords: {
+        folderName: string;
+        originalFilename: string;
+        filePath: string;
+        orderIndex: number;
+      }[] = new Array(imageFiles.length);
 
-            let detectedFolder = folderName.trim() || 'All Photos';
-            if (fromFolderUpload && (file as any).webkitRelativePath) {
-              const parts = String((file as any).webkitRelativePath).split('/').filter(Boolean);
-              if (parts.length >= 2) {
-                detectedFolder = parts.length >= 3 ? parts[parts.length - 2] : parts[0];
-              }
+      let cursor = 0;
+      const CONCURRENCY = Math.min(8, imageFiles.length);
+      const baseOrder = photos.length;
+
+      const worker = async () => {
+        while (true) {
+          const idx = cursor++;
+          if (idx >= imageFiles.length) return;
+          const file = imageFiles[idx];
+
+          const { blob, originalBytes, compressedBytes } = await compressPhotoForSelection(file);
+          totalOrigBytes += originalBytes;
+          totalCompressedBytes += compressedBytes;
+
+          let detectedFolder = folderName.trim() || 'All Photos';
+          if (fromFolderUpload && (file as any).webkitRelativePath) {
+            const parts = String((file as any).webkitRelativePath).split('/').filter(Boolean);
+            if (parts.length >= 2) {
+              detectedFolder = parts.length >= 3 ? parts[parts.length - 2] : parts[0];
             }
+          }
 
-            return {
-              blob,
-              originalFilename: file.name,
-              folderName: detectedFolder,
-              orderIndex: photos.length + start + idx,
-            };
-          })
-        );
+          const { uploadUrl, finalUrl } = allUrls[idx];
+          const putRes = await fetch(uploadUrl, {
+            method: 'PUT',
+            body: blob,
+            headers: { 'Content-Type': 'image/jpeg' },
+          });
+          if (!putRes.ok) throw new Error(`Upload failed for ${file.name}`);
 
-        const presignRes = await fetch('/api/s3-presigned-urls/bulk', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            files: compressedBatch.map(() => ({
-              folder: `selection/${activeProjectId}`,
-              contentType: 'image/jpeg',
-            })),
-          }),
-        });
-        if (!presignRes.ok) throw new Error('Failed to get upload URLs');
-        const { urls } = await presignRes.json();
+          uploadedRecords[idx] = {
+            folderName: detectedFolder,
+            originalFilename: file.name,
+            filePath: finalUrl,
+            orderIndex: baseOrder + idx,
+          };
 
-        await Promise.all(
-          compressedBatch.map(async (item, i) => {
-            const { uploadUrl } = urls[i];
-            const putRes = await fetch(uploadUrl, {
-              method: 'PUT',
-              body: item.blob,
-              headers: { 'Content-Type': 'image/jpeg' },
-            });
-            if (!putRes.ok) throw new Error(`Upload failed for ${item.originalFilename}`);
-            done++;
-            setUploadProgress({
-              done,
-              total,
-              origBytes: totalOrigBytes,
-              savedBytes: Math.max(0, totalOrigBytes - totalCompressedBytes),
-            });
-          })
-        );
+          done++;
+          setUploadProgress({
+            done,
+            total,
+            origBytes: totalOrigBytes,
+            savedBytes: Math.max(0, totalOrigBytes - totalCompressedBytes),
+          });
+        }
+      };
 
+      await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+
+      // 3. Save metadata to DB in chunks of 150
+      const SAVE_CHUNK = 150;
+      for (let start = 0; start < uploadedRecords.length; start += SAVE_CHUNK) {
+        const chunk = uploadedRecords.slice(start, start + SAVE_CHUNK);
         const saveRes = await fetch(`/api/selection/projects/${activeProjectId}/photos`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            photos: compressedBatch.map((item, i) => ({
-              folderName: item.folderName,
-              originalFilename: item.originalFilename,
-              filePath: urls[i].finalUrl,
-              orderIndex: item.orderIndex,
-            })),
-          }),
+          body: JSON.stringify({ photos: chunk }),
         });
         if (!saveRes.ok) {
           const err = await saveRes.json().catch(() => ({}));
