@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
+import { isSelectionProjectExpired } from '@shared/selection';
 import {
   Check,
   CheckCircle2,
@@ -36,6 +37,8 @@ interface PublicProject {
   status: 'active' | 'finalized';
   finalizedAt?: string | null;
   previewsExpireAt?: string | null;
+  previewsClearedAt?: string | null;
+  isExpired?: boolean;
 }
 
 interface PublicStudio {
@@ -177,6 +180,8 @@ export default function ClientSelection() {
     return { label, pct, expired: false };
   }, [project?.previewsExpireAt]);
 
+  const isExpired = isSelectionProjectExpired(project) || Boolean(selectionWindow?.expired);
+
   const lightboxPhoto =
     lightboxIndex !== null && filteredPhotos[lightboxIndex] ? filteredPhotos[lightboxIndex] : null;
 
@@ -212,11 +217,16 @@ export default function ClientSelection() {
 
   const setPhotoSelection = useCallback(
     async (photo: PublicPhoto, nextVal: 0 | 1): Promise<boolean> => {
-      if (!projectId || isFinalized) {
+      if (!projectId || isFinalized || isExpired) {
         if (isFinalized) {
           toast({
             title: 'Selection Already Finalized',
             description: 'Contact your studio if you need to unlock and change photos.',
+          });
+        } else if (isExpired) {
+          toast({
+            title: 'Selection Window Expired',
+            description: 'Contact your studio if you need to reopen this gallery.',
           });
         }
         return false;
@@ -262,7 +272,7 @@ export default function ClientSelection() {
         return false;
       }
     },
-    [projectId, isFinalized, activePin, toast, project?.maxSelections, selectedCount]
+    [projectId, isFinalized, isExpired, activePin, toast, project?.maxSelections, selectedCount]
   );
 
   const toggleSelectPhoto = useCallback(
@@ -294,7 +304,7 @@ export default function ClientSelection() {
   }, [lightboxIndex, filteredPhotos.length, lightboxPhoto, toggleSelectPhoto]);
 
   const handleSaveNote = async () => {
-    if (!projectId || !lightboxPhoto || isFinalized) return;
+    if (!projectId || !lightboxPhoto || isFinalized || isExpired) return;
     setSavingNote(true);
     try {
       const res = await fetch(
@@ -319,7 +329,7 @@ export default function ClientSelection() {
   };
 
   const handleFinalize = async () => {
-    if (!projectId) return;
+    if (!projectId || isFinalized || isExpired) return;
     setFinalizing(true);
     try {
       const res = await fetch(`/api/public/selection/${encodeURIComponent(projectId)}/finalize`, {
@@ -463,6 +473,10 @@ export default function ClientSelection() {
                   <CheckCircle2 className="w-4 h-4" /> Finalized
                 </span>
               )
+            ) : isExpired ? (
+              <span className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-bold">
+                <Lock className="w-4 h-4" /> Selection Expired
+              </span>
             ) : (
               <Button
                 type="button"
@@ -478,7 +492,19 @@ export default function ClientSelection() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 md:px-8 pt-6 space-y-6">
-        {!isFinalized && selectionWindow && (
+        {!isFinalized && isExpired && (
+          <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-sm text-amber-200">
+              <Lock className="w-5 h-5 text-amber-400 shrink-0" />
+              <span>
+                <strong>Selection window expired.</strong> Previews are archived and changes are locked. Contact{' '}
+                {studio?.businessName || 'your studio'} if you need to reopen selection.
+              </span>
+            </div>
+          </div>
+        )}
+
+        {!isFinalized && !isExpired && selectionWindow && (
           <div className="glass rounded-2xl border border-white/10 px-4 py-3 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="text-white/65 font-medium">
@@ -614,21 +640,26 @@ export default function ClientSelection() {
                   </div>
 
                   {/* Select / Heart Button */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleSelectPhoto(photo);
-                    }}
-                    className={`absolute top-2.5 right-2.5 h-9 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-lg transition-all cursor-pointer ${
-                      selected
-                        ? 'bg-emerald-500 text-black'
-                        : 'bg-black/65 hover:bg-black/85 text-white border border-white/20 backdrop-blur-md'
-                    }`}
-                  >
-                    <Heart className={`w-3.5 h-3.5 ${selected ? 'fill-current' : ''}`} />
-                    {selected ? 'Selected' : 'Select'}
-                  </button>
+                  {(!isExpired || selected) && (
+                    <button
+                      type="button"
+                      disabled={isFinalized || isExpired}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSelectPhoto(photo);
+                      }}
+                      className={`absolute top-2.5 right-2.5 h-9 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-lg transition-all ${
+                        isFinalized || isExpired ? 'cursor-default opacity-90' : 'cursor-pointer'
+                      } ${
+                        selected
+                          ? 'bg-emerald-500 text-black'
+                          : 'bg-black/65 hover:bg-black/85 text-white border border-white/20 backdrop-blur-md'
+                      }`}
+                    >
+                      <Heart className={`w-3.5 h-3.5 ${selected ? 'fill-current' : ''}`} />
+                      {selected ? 'Selected' : 'Select'}
+                    </button>
+                  )}
 
                   <div className="px-2.5 py-2 bg-black/80 border-t border-white/5 flex items-center justify-between gap-2">
                     <span className="text-[10px] font-mono text-white/60 truncate">
@@ -831,7 +862,7 @@ export default function ClientSelection() {
                 <span className="hidden sm:inline">Previous</span>
               </Button>
 
-              {!isFinalized ? (
+              {!isFinalized && !isExpired ? (
                 <Button
                   type="button"
                   onClick={() => toggleSelectPhoto(lightboxPhoto)}
@@ -862,7 +893,7 @@ export default function ClientSelection() {
               </Button>
             </div>
 
-            {!isFinalized && (
+            {!isFinalized && !isExpired && (
               <div className="flex items-center gap-2">
                 <Input
                   value={noteDraft}

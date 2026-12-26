@@ -86,6 +86,8 @@ export default function CreateAlbum() {
   
   const searchParams = new URLSearchParams(window.location.search);
   const isLabMode = searchParams.get('mode') === 'lab';
+  const shouldAutoLoadSample = searchParams.get('sample') === 'true';
+  const sampleAutoLoadedRef = useRef(false);
 
   const isLimitReached = !isAdmin && (
     (!isSubscribed && (albums?.length || 0) >= 1 && (user?.credits || 0) <= 0) ||
@@ -242,6 +244,15 @@ export default function CreateAlbum() {
   useEffect(() => {
     return () => { sampleAudioRef.current?.pause(); };
   }, []);
+
+  // Pre-load sample wedding sheets locally when launched from onboarding (?sample=true)
+  // Does not create a server project until the user explicitly continues and publishes.
+  useEffect(() => {
+    if (shouldAutoLoadSample && !sampleAutoLoadedRef.current) {
+      sampleAutoLoadedRef.current = true;
+      handleLoadSampleWedding();
+    }
+  }, [shouldAutoLoadSample]);
 
   const toggleSamplePreview = () => {
     if (!sampleAudioRef.current) {
@@ -718,11 +729,27 @@ export default function CreateAlbum() {
                   </Button>
                 </div>
 
-                {samplesLoaded && (
+                {samplesLoaded ? (
                   <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300 flex items-center justify-between gap-3">
                     <span>
-                      Sample front/back covers and <strong>2 panoramic 12×36 spreads</strong> are loaded! Customize your title/theme or click <strong>Asset Ingestion</strong> to preview &amp; publish.
+                      Sample front/back covers and <strong>2 panoramic 12×36 spreads</strong> are loaded locally! Customize your title/theme or click <strong>Asset Ingestion</strong> to preview &amp; publish (no project is created until you publish).
                     </span>
+                  </div>
+                ) : (!formData.frontCover && !formData.backCover && formData.sheets.length === 0) && (
+                  <div className="p-4 rounded-2xl bg-primary/10 border border-primary/20 text-xs text-white/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <span>
+                      <strong className="text-primary">First time here?</strong> Try the <strong>Sample Wedding Sheets</strong> to test-drive the 3D flipbook locally — no project is created or credit used until you publish.
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={handleLoadSampleWedding}
+                      disabled={loadingSamples}
+                      className="rounded-xl bg-primary/20 hover:bg-primary/30 text-primary font-bold text-xs shrink-0 self-start sm:self-auto"
+                    >
+                      {loadingSamples ? 'Loading...' : 'Load Sample Wedding'}
+                    </Button>
                   </div>
                 )}
 
@@ -1317,7 +1344,7 @@ export default function CreateAlbum() {
                   {isLabMode ? (
                     <>Your Lab Owner plan has run out of credits. Purchase additional credits to continue creating albums.</>
                   ) : (
-                    <>Free users are limited to <span className="text-white font-bold">1 trial project</span>. Upgrade to a paid plan to unlock unlimited albums and custom branding.</>
+                    <>Free users are limited to <span className="text-white font-bold">1 trial project</span>. Upgrade to a paid plan to unlock up to 3 albums/day and custom branding.</>
                   )}
                 </p>
               </div>

@@ -511,9 +511,11 @@ export default function Settings() {
                                             <div>
                                                 <p className="text-xs font-bold text-white/40 uppercase tracking-widest mb-1">Available Credits</p>
                                                 <h3 className="text-2xl font-bold">
-                                                    {isSubscribed && (['pro', 'elite', 'lab_unlimited'].includes(user?.plan || '') || user?.role === 'admin') 
-                                                        ? 'Unlimited' 
-                                                        : `${user?.credits || 0} Credits`}
+                                                    {isSubscribed && (user?.plan === 'lab_unlimited' || user?.role === 'admin')
+                                                        ? 'Unlimited'
+                                                        : isSubscribed && ['pro', 'elite'].includes(user?.plan || '')
+                                                            ? 'Up to 3 albums/day'
+                                                            : `${user?.credits || 0} Credits`}
                                                 </h3>
                                             </div>
                                             {(!isSubscribed || (user?.plan?.startsWith('lab_') && user?.plan !== 'lab_unlimited')) && (
@@ -551,7 +553,7 @@ export default function Settings() {
                                                     <Crown className="w-5 h-5 text-primary" />
                                                     <h3 className="text-xl font-bold">{!isSubscribed ? "Try the Elite Experience" : "Upgrade to Elite Yearly"}</h3>
                                                 </div>
-                                                <p className="text-sm text-white/60">Unlock unlimited albums, custom branding, and lifetime vault storage.</p>
+                                                <p className="text-sm text-white/60">Unlock up to 3 albums/day, custom branding, and lifetime vault storage.</p>
                                             </div>
                                             <div className="flex flex-col sm:flex-row gap-3 shrink-0">
                                                 {!isSubscribed && (

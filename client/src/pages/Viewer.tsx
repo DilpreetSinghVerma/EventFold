@@ -1,5 +1,6 @@
 import { useParams, Link } from 'wouter';
 import { useAlbumStore, ImageStorage } from '@/lib/store';
+import { classifyAlbumFetchFailure, getViewerDisplayState, preloadImagesWithTimeout } from '@shared/viewer';
 import { Flipbook } from '@/components/Flipbook';
 import { Button } from '@/components/ui/button';
 import { AdBanner } from '@/components/AdBanner';
@@ -105,6 +106,7 @@ export default function Viewer() {
   const [loadedBackCover, setLoadedBackCover] = useState<string>('');
   const [loadedVideos, setLoadedVideos] = useState<{ filePath: string; orderIndex: number }[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<{ title: string; message: string } | null>(null);
   const [hasStarted, setHasStarted] = useState(false);
   const [loadStatus, setLoadStatus] = useState('Establishing connection…');
   const [copied, setCopied] = useState(false);
@@ -209,22 +211,54 @@ export default function Viewer() {
   }, [loadedSheets, loadedFrontCover, loadedBackCover]);
 
   useEffect(() => {
-    const fetchAndLoad = async () => {
-      if (!id) return;
+    let cancelled = false;
+    const controller = new AbortController();
 
+    const fetchAndLoad = async () => {
+      if (!id) {
+        setLoading(false);
+        setLoadError({
+          title: 'Project Missing',
+          message: 'No album ID was provided.',
+        });
+        return;
+      }
+
+      setLoading(true);
+      setLoadError(null);
+      setAlbum(null);
+      setSettings(null);
+      setLoadedSheets([]);
+      setLoadedFrontCover('');
+      setLoadedBackCover('');
+      setLoadedVideos([]);
+
+      let hasResolvedHttpError = false;
       try {
         // Fetch album data
         setLoadStatus('Decrypting project metadata…');
-        const response = await fetch(`/api/albums/${id}`);
+        const response = await fetch(`/api/albums/${id}`, { signal: controller.signal });
+        if (cancelled) return;
+
         if (!response.ok) {
+          hasResolvedHttpError = true;
           if (response.status === 403) {
-             const data = await response.json();
-             setLoadStatus(`TRIAL EXPIRED: ${data.message || 'Please contact the studio to renew.'}`);
+             const data = await response.json().catch(() => ({}));
+             if (cancelled) return;
+             const failure = classifyAlbumFetchFailure(403, data.message);
+             setLoadStatus(failure.statusText);
+             setLoadError({ title: failure.title, message: failure.message });
              throw new Error('Trial Expired');
           }
-          throw new Error('Album not found on server');
+          const failure = classifyAlbumFetchFailure(response.status);
+          setLoadStatus(failure.statusText);
+          setLoadError({ title: failure.title, message: failure.message });
+          throw new Error(failure.title);
         }
+
         const albumData = await response.json();
+        if (cancelled) return;
+
         setAlbum(albumData);
         setSettings(albumData.branding);
 
@@ -275,31 +309,39 @@ export default function Viewer() {
         splitUrlsRef.current = halves.map(h => h.url);
         setLoadedSheets(halves as any);
 
-        // Proactive Initial Pre-warming
+        // Proactive Initial Pre-warming (bounded so a stalled image cannot hang the spinner)
         setLoadStatus('Pre-warming cinematic covers…');
         const initialToPreload = [
           optimizeCloudinary(getUrl(frontFile?.filePath || ''), widthCap),
           ...halves.map(h => h.url).slice(0, 12)
-        ].filter(Boolean);
+        ].filter((u): u is string => typeof u === 'string' && u.length > 0);
 
-        await Promise.all(initialToPreload.map(url => new Promise(resolve => {
-          const img = new Image();
-          img.onload = resolve;
-          img.onerror = resolve; // don't block forever
-          img.src = typeof url === 'string' ? url : (url as any).url;
-        })));
+        await preloadImagesWithTimeout(initialToPreload, {
+          timeoutMs: 6000,
+          signal: controller.signal,
+        });
+        if (cancelled) return;
 
       } catch (e: any) {
+        if (cancelled || e?.name === 'AbortError') return;
         console.error('Failed to load album or settings', e);
-        if (e.message !== 'Trial Expired') {
-          setLoadStatus('Terminal Error: Project unavailable or deleted.');
+        if (e.message !== 'Trial Expired' && !hasResolvedHttpError) {
+          const networkFailure = classifyAlbumFetchFailure(undefined);
+          setLoadStatus(networkFailure.statusText);
+          setLoadError({ title: networkFailure.title, message: networkFailure.message });
         }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchAndLoad();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [id]);
 
   // Analytics: Active Engagement Timer (Studio Insights)
@@ -361,12 +403,63 @@ export default function Viewer() {
     } catch (e) { }
   };
 
-  if (!album) {
+  const displayState = getViewerDisplayState({ loading, album });
+
+  if (displayState === 'loading') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center glass p-12 rounded-[2rem] border-white/5">
-          <h2 className="text-2xl font-bold mb-6">Project Missing</h2>
-          <Link href="/dashboard"><Button className="rounded-xl">Return to Terminal</Button></Link>
+      <div className="min-h-screen flex items-center justify-center bg-[#020202] text-white overflow-hidden relative">
+        <div className="fixed inset-0 bg-primary/10 blur-[150px] rounded-full -z-10 animate-pulse" />
+
+        <div className="text-center relative max-w-sm px-8">
+           <AnimatePresence mode="wait">
+             <motion.div
+               key="branding-splash"
+               initial={{ opacity: 0, scale: 0.9 }}
+               animate={{ opacity: 1, scale: 1 }}
+               exit={{ opacity: 0, scale: 1.1 }}
+               transition={{ duration: 0.8 }}
+             >
+                {settings?.businessLogo ? (
+                   <img src={settings.businessLogo} alt="Logo" className="h-16 mb-12 mx-auto object-contain opacity-80" />
+                ) : (
+                   <Building2 className="w-16 h-16 mb-12 mx-auto text-primary opacity-40 shadow-[0_0_40px_rgba(var(--primary),0.3)]" />
+                )}
+
+                <div className="space-y-6">
+                   <div className="relative">
+                      <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden border border-white/5">
+                        <motion.div
+                          className="h-full bg-gradient-to-r from-primary/40 via-primary to-primary/40"
+                          initial={{ width: "0%" }}
+                          animate={{ width: "100%" }}
+                          transition={{ duration: 4, ease: "easeInOut" }}
+                        />
+                      </div>
+                   </div>
+
+                   <div className="space-y-2">
+                      <p className="font-display font-bold text-2xl tracking-tight text-white/90">Curating Moments</p>
+                      <p className="text-primary/60 text-[10px] font-mono uppercase tracking-[0.3em] h-4">{loadStatus}</p>
+                   </div>
+                </div>
+             </motion.div>
+           </AnimatePresence>
+        </div>
+      </div>
+    );
+  }
+
+  if (displayState === 'error') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-6">
+        <div className="text-center glass p-10 md:p-12 rounded-[2rem] border-white/5 max-w-md w-full space-y-4">
+          <h2 className="text-2xl font-bold">{loadError?.title || 'Project Missing'}</h2>
+          {loadError?.message && (
+            <p className="text-sm text-white/60 leading-relaxed">{loadError.message}</p>
+          )}
+          <div className="pt-2">
+            <Link href="/dashboard"><Button className="rounded-xl">Return to Terminal</Button></Link>
+          </div>
         </div>
       </div>
     );
@@ -543,50 +636,6 @@ export default function Viewer() {
   );
 
 
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#020202] text-white overflow-hidden relative">
-        <div className="fixed inset-0 bg-primary/10 blur-[150px] rounded-full -z-10 animate-pulse" />
-
-        <div className="text-center relative max-w-sm px-8">
-           <AnimatePresence mode="wait">
-             <motion.div
-               key="branding-splash"
-               initial={{ opacity: 0, scale: 0.9 }}
-               animate={{ opacity: 1, scale: 1 }}
-               exit={{ opacity: 0, scale: 1.1 }}
-               transition={{ duration: 0.8 }}
-             >
-                {settings?.businessLogo ? (
-                   <img src={settings.businessLogo} alt="Logo" className="h-16 mb-12 mx-auto object-contain opacity-80" />
-                ) : (
-                   <Building2 className="w-16 h-16 mb-12 mx-auto text-primary opacity-40 shadow-[0_0_40px_rgba(var(--primary),0.3)]" />
-                )}
-
-                <div className="space-y-6">
-                   <div className="relative">
-                      <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden border border-white/5">
-                        <motion.div 
-                          className="h-full bg-gradient-to-r from-primary/40 via-primary to-primary/40"
-                          initial={{ width: "0%" }}
-                          animate={{ width: "100%" }}
-                          transition={{ duration: 4, ease: "easeInOut" }}
-                        />
-                      </div>
-                   </div>
-                   
-                   <div className="space-y-2">
-                      <p className="font-display font-bold text-2xl tracking-tight text-white/90">Curating Moments</p>
-                      <p className="text-primary/60 text-[10px] font-mono uppercase tracking-[0.3em] h-4">{loadStatus}</p>
-                   </div>
-                </div>
-             </motion.div>
-           </AnimatePresence>
-        </div>
-      </div>
-    );
-  }
 
   // Show password wall if protected and not unlocked
   if (album.isProtected && !album.isUnlocked) {
