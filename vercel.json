@@ -22,11 +22,5 @@
             "source": "/(.*)",
             "destination": "/index.html"
         }
-    ],
-    "crons": [
-        {
-            "path": "/api/cron/check-notifications",
-            "schedule": "0 0 * * *"
-        }
     ]
 }

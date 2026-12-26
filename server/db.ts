@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-http';
 import * as schema from "../shared/schema";
+import { assertStagingDatabaseUrl } from "./lib/staging";
 
 // Use a lazy getter for the database to prevent cold-start timeouts
 let _db: any = null;
@@ -15,6 +16,7 @@ export const getDb = () => {
   }
 
   try {
+    assertStagingDatabaseUrl(url);
     const sql = neon(url);
     _db = drizzle(sql, { schema });
     return _db;

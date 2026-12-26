@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { createServer, type Server } from "http";
 import {
+  assertStagingDatabaseUrl,
   getPaymentGatewayBlockError,
   getPublicAppBaseUrl,
   getRazorpayWebhookSecret,
@@ -201,5 +202,19 @@ describe("Express & service staging boundaries (unconditional block)", () => {
     } finally {
       process.env.APP_ENV = savedAppEnv;
     }
+  });
+});
+
+
+describe("staging database endpoint guard", () => {
+  const env = { APP_ENV: "staging", STAGING_NEON_ENDPOINT_ID: "ep-test-staging" } as NodeJS.ProcessEnv;
+  it("allows the exact direct and pooled endpoint", () => {
+    assert.doesNotThrow(() => assertStagingDatabaseUrl("postgresql://user:placeholder@ep-test-staging.c-4.us-east-1.aws.neon.tech/neondb", env));
+    assert.doesNotThrow(() => assertStagingDatabaseUrl("postgresql://user:placeholder@ep-test-staging-pooler.c-4.us-east-1.aws.neon.tech/neondb", env));
+  });
+  it("blocks other endpoints, spoofed domains, and missing endpoint configuration", () => {
+    assert.throws(() => assertStagingDatabaseUrl("postgresql://user:placeholder@ep-other.c-4.us-east-1.aws.neon.tech/neondb", env), /configured staging Neon endpoint/);
+    assert.throws(() => assertStagingDatabaseUrl("postgresql://user:placeholder@ep-test-staging.example.com/neondb", env), /configured staging Neon endpoint/);
+    assert.throws(() => assertStagingDatabaseUrl("postgresql://user:placeholder@ep-test-staging.c-4.us-east-1.aws.neon.tech/neondb", { APP_ENV: "staging" } as NodeJS.ProcessEnv), /STAGING_NEON_ENDPOINT_ID/);
   });
 });

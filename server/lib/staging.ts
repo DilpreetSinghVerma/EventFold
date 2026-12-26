@@ -96,3 +96,21 @@ export function getRazorpayWebhookSecret(env: NodeJS.ProcessEnv = process.env): 
   }
   return secret;
 }
+
+
+/** Fail closed before connecting to any database from staging. */
+export function assertStagingDatabaseUrl(url: string, env: NodeJS.ProcessEnv = process.env): void {
+  if (!isStagingMode(env)) return;
+  const endpoint = env.STAGING_NEON_ENDPOINT_ID?.trim();
+  if (!endpoint || !/^ep-[a-z0-9-]+$/.test(endpoint)) {
+    throw new Error("Staging requires a valid STAGING_NEON_ENDPOINT_ID.");
+  }
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { throw new Error("Invalid staging database URL."); }
+  const label = parsed.hostname.split(".")[0];
+  if (!["postgres:", "postgresql:"].includes(parsed.protocol) ||
+      !parsed.hostname.endsWith(".neon.tech") ||
+      (label !== endpoint && label !== endpoint + "-pooler")) {
+    throw new Error("Database URL is not the configured staging Neon endpoint.");
+  }
+}

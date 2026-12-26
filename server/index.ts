@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { isStagingMode } from "./lib/staging";
 
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
@@ -13,6 +14,10 @@ import { db } from "./db";
 import { sql } from "drizzle-orm";
 
 const migrationPromise = (async () => {
+  if (isStagingMode()) {
+    console.log("Staging: startup migrations and subscription sweep disabled.");
+    return;
+  }
   try {
     console.log("Running auto-migrations...");
     await db.execute(sql`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "last_active_at" timestamp;`);
