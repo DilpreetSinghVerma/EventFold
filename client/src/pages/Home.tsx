@@ -651,7 +651,7 @@ export default function Home() {
                         </div>
                       </div>
                       <div className="space-y-3">
-                        <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> <strong>Unlimited</strong> 3D Projects (Max 3/day)</div>
+                        <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> Up to <strong>3</strong> 3D Projects/day (Lifetime hosting)</div>
                         <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> <strong>Unlimited</strong> Photo Selection (3,000/event)</div>
                         <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> Custom Business Logo</div>
                         <div className="flex items-center gap-2 text-xs text-white/80"><CheckCircle2 className="w-4 h-4 text-primary" /> Direct WhatsApp Booking</div>
@@ -679,7 +679,7 @@ export default function Home() {
                         </div>
                       </div>
                       <div className="space-y-3">
-                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> Everything in Monthly (Max 3/day)</div>
+                        <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> Up to <strong>3</strong> 3D Projects/day + Everything in Monthly</div>
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> <strong>Unlimited</strong> Photo Selection (3,000/event)</div>
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> Priority Customer Support</div>
                         <div className="flex items-center gap-2 text-xs text-white/60"><CheckCircle2 className="w-4 h-4 text-primary" /> White-Labeling Ready</div>

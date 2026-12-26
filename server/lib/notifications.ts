@@ -3,8 +3,13 @@ import { albums, users, settings } from "../../shared/schema";
 import { and, eq, isNotNull, lte, gt, ne } from "drizzle-orm";
 import { sendAlbumNearExpiryEmail, sendAlbumExpiredEmail, sendSubscriptionReminder, sendSubscriptionExpiredEmail } from "./email";
 import { sendWhatsAppNotification } from "./whatsapp";
+import { getSafeTemplateBaseUrl, isStagingNotificationsBlocked } from "./staging";
 
 export async function checkAndSendAlbumExpiryNotifications() {
+  if (isStagingNotificationsBlocked()) {
+    console.log('[STAGING] Skipping album expiry notifications');
+    return;
+  }
   if (!db) {
     console.log('[NOTIFICATIONS] Database connection not available for expiry checks');
     return;
@@ -52,7 +57,8 @@ export async function checkAndSendAlbumExpiryNotifications() {
       // 2. WhatsApp Alert
       const phone = setting?.contactWhatsApp || album.customContactWhatsApp;
       if (phone) {
-        const message = `Hello! Action Required: Your free trial album "${album.title}" is expiring in ${hoursLeft} hours. Upgrade to permanent hosting now to keep it active for your clients! https://www.eventfoldstudio.com/dashboard`;
+        const baseUrl = getSafeTemplateBaseUrl();
+        const message = `Hello! Action Required: Your free trial album "${album.title}" is expiring in ${hoursLeft} hours. Upgrade to permanent hosting now to keep it active for your clients! ${baseUrl}/dashboard`;
         const template = process.env.WHATSAPP_TEMPLATE_NEAR_EXPIRY;
         const params = [
           { type: 'text', text: album.title },
@@ -97,7 +103,8 @@ export async function checkAndSendAlbumExpiryNotifications() {
       // 2. WhatsApp Alert
       const phone = setting?.contactWhatsApp || album.customContactWhatsApp;
       if (phone) {
-        const message = `Notice: Your free trial album "${album.title}" has expired and client access is paused. Upgrade to permanent hosting now to restore it instantly! https://www.eventfoldstudio.com/dashboard`;
+        const baseUrl = getSafeTemplateBaseUrl();
+        const message = `Notice: Your free trial album "${album.title}" has expired and client access is paused. Upgrade to permanent hosting now to restore it instantly! ${baseUrl}/dashboard`;
         const template = process.env.WHATSAPP_TEMPLATE_EXPIRED;
         const params = [
           { type: 'text', text: album.title }
@@ -119,6 +126,10 @@ export async function checkAndSendAlbumExpiryNotifications() {
 }
 
 export async function checkAndSendSubscriptionExpiryNotifications() {
+  if (isStagingNotificationsBlocked()) {
+    console.log('[STAGING] Skipping subscription expiry notifications');
+    return;
+  }
   if (!db) {
     console.log('[NOTIFICATIONS] Database connection not available for subscription expiry checks');
     return;
@@ -160,7 +171,8 @@ export async function checkAndSendSubscriptionExpiryNotifications() {
       // 2. WhatsApp Alert
       const phone = setting?.contactWhatsApp;
       if (phone) {
-        const message = `Hello ${user.name || 'there'}! Reminder: Your EventFold ${user.plan.toUpperCase()} subscription will expire in ${daysLeft} days. Renew your subscription now to maintain uninterrupted access and unlimited album creation: https://www.eventfoldstudio.com/dashboard`;
+        const baseUrl = getSafeTemplateBaseUrl();
+        const message = `Hello ${user.name || 'there'}! Reminder: Your EventFold ${user.plan.toUpperCase()} subscription will expire in ${daysLeft} days. Renew your subscription now to maintain uninterrupted access and unlimited album creation: ${baseUrl}/dashboard`;
         await sendWhatsAppNotification(phone, message, 'Subscription Renewal');
       }
 
@@ -197,7 +209,8 @@ export async function checkAndSendSubscriptionExpiryNotifications() {
       // 2. WhatsApp Alert
       const phone = setting?.contactWhatsApp;
       if (phone) {
-        const message = `Notice: Your EventFold ${originalPlan.toUpperCase()} subscription has expired and your account has transitioned to Basic mode. Your existing albums are safe. Renew now to restore full features: https://www.eventfoldstudio.com/dashboard`;
+        const baseUrl = getSafeTemplateBaseUrl();
+        const message = `Notice: Your EventFold ${originalPlan.toUpperCase()} subscription has expired and your account has transitioned to Basic mode. Your existing albums are safe. Renew now to restore full features: ${baseUrl}/dashboard`;
         await sendWhatsAppNotification(phone, message, 'Subscription Expired');
       }
 

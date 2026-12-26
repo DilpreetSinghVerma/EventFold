@@ -4,6 +4,7 @@ import { Strategy as LocalStrategy } from "passport-local";
 import { type Express } from "express";
 import cookieSession from "cookie-session";
 import { storage } from "./storage";
+import { getSessionSecret } from "./lib/staging";
 import { type User } from "../shared/schema";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -35,7 +36,7 @@ export function setupAuth(app: Express) {
 
     app.use(cookieSession({
         name: 'session',
-        keys: [process.env.SESSION_SECRET || "eventfold-secret-key"],
+        keys: [getSessionSecret()],
         maxAge: 24 * 60 * 60 * 1000,
         secure: false, // Changed to false for easier testing on Vercel preview/proxied domains
         sameSite: 'lax',

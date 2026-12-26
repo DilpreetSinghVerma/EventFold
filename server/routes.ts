@@ -7,16 +7,33 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { insertAlbumSchema, insertFileSchema, users, albums, files, settings, broadcasts, referrals, payments, selectionProjects, selectionPhotos } from "../shared/schema";
+import { getPublicSelectionMutationError, isSelectionProjectExpired } from "../shared/selection";
 import { ZodError } from "zod";
 import Stripe from "stripe";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 import JSZip from "jszip";
+import {
+  getPaymentGatewayBlockError,
+  getRazorpayWebhookSecret,
+  getSafeTemplateBaseUrl,
+  getStagingCronBlock,
+} from "./lib/staging";
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID || "",
-  key_secret: process.env.RAZORPAY_KEY_SECRET || "",
-});
+let _razorpay: Razorpay | null = null;
+const getRazorpay = (): Razorpay | null => {
+  if (getPaymentGatewayBlockError()) return null;
+  const keyId = (process.env.RAZORPAY_KEY_ID || "").trim();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
+  if (!keyId || !keySecret) return null;
+  if (!_razorpay) {
+    _razorpay = new Razorpay({
+      key_id: keyId,
+      key_secret: keySecret,
+    });
+  }
+  return _razorpay;
+};
 
 let _stripe: Stripe | null = null;
 const getStripe = () => {
@@ -508,6 +525,10 @@ export function registerRoutes(
   app.post("/api/billing/buy-credit", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const paymentBlock = getPaymentGatewayBlockError();
+      if (paymentBlock) return res.status(503).json({ error: paymentBlock });
+      const rzp = getRazorpay();
+      if (!rzp) return res.status(503).json({ error: "Payment gateway is not configured." });
       const reqUser = req.user as any;
       const userId = reqUser.id;
       const { promoCode } = req.body || {};
@@ -538,7 +559,7 @@ export function registerRoutes(
         notes: { userId, type: 'credit', promoCodeId }
       };
 
-      const order = await razorpay.orders.create(options);
+      const order = await rzp.orders.create(options);
       res.json({ orderId: order.id, amount: order.amount, key: process.env.RAZORPAY_KEY_ID });
     } catch (e: any) {
       console.error("Razorpay Order Error:", e);
@@ -552,6 +573,10 @@ export function registerRoutes(
   app.post("/api/billing/subscribe/:plan", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const paymentBlock = getPaymentGatewayBlockError();
+      if (paymentBlock) return res.status(503).json({ error: paymentBlock });
+      const rzp = getRazorpay();
+      if (!rzp) return res.status(503).json({ error: "Payment gateway is not configured." });
       const user = req.user as any;
       const { plan } = req.params;
 
@@ -589,7 +614,7 @@ export function registerRoutes(
         notes: { userId: user.id, type: 'subscription', plan, promoCodeId }
       };
 
-      const order = await razorpay.orders.create(options);
+      const order = await rzp.orders.create(options);
       res.json({ orderId: order.id, amount: order.amount, key: process.env.RAZORPAY_KEY_ID });
     } catch (e: any) {
       console.error("Razorpay Subscription Order Error:", e);
@@ -602,10 +627,15 @@ export function registerRoutes(
   app.post("/api/billing/portal", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const paymentBlock = getPaymentGatewayBlockError();
+      if (paymentBlock) return res.status(503).json({ error: paymentBlock });
       const user = req.user as any;
 
       if (!user.stripeCustomerId) {
         return res.status(400).json({ error: "No active subscription or customer record found." });
+      }
+      if (!(process.env.STRIPE_SECRET_KEY || "").trim()) {
+        return res.status(503).json({ error: "Billing portal is not configured." });
       }
 
       const session = await stripe.billingPortal.sessions.create({
@@ -747,6 +777,8 @@ export function registerRoutes(
   app.post("/api/billing/verify", async (req, res) => {
     try {
       if (!req.isAuthenticated()) return res.status(401).json({ error: "Unauthorized" });
+      const paymentBlock = getPaymentGatewayBlockError();
+      if (paymentBlock) return res.status(503).json({ error: paymentBlock });
       const currentUserId = (req.user as any).id;
       const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
@@ -774,9 +806,12 @@ export function registerRoutes(
       let notes: any = {};
       let orderAmount = 0;
       try {
-        const order = await razorpay.orders.fetch(razorpay_order_id);
-        notes = order?.notes || {};
-        orderAmount = Number(order?.amount) || 0;
+        const rzp = getRazorpay();
+        if (rzp) {
+          const order = await rzp.orders.fetch(razorpay_order_id);
+          notes = order?.notes || {};
+          orderAmount = Number(order?.amount) || 0;
+        }
       } catch (orderErr) {
         console.error("[VERIFY] Failed to fetch order from Razorpay API:", orderErr);
       }
@@ -806,7 +841,10 @@ export function registerRoutes(
 
   // ─── Razorpay Webhook (Background Async Backup & Idempotent) ───
   app.post("/api/billing/webhook", async (req, res) => {
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET || "razorpay_secret";
+    const paymentBlock = getPaymentGatewayBlockError();
+    if (paymentBlock) return res.status(503).json({ error: paymentBlock });
+    const secret = getRazorpayWebhookSecret();
+    if (!secret) return res.status(503).json({ error: "Staging webhook secret not configured." });
     const signature = req.headers["x-razorpay-signature"];
 
     try {
@@ -2911,6 +2949,10 @@ export function registerRoutes(
 
   // Cron: Trigger album expiry notifications and cleanup
   app.get("/api/cron/check-notifications", async (req, res) => {
+    const stagingCronBlock = getStagingCronBlock();
+    if (stagingCronBlock) {
+      return res.status(stagingCronBlock.status).json({ error: stagingCronBlock.error });
+    }
     const cronSecret = process.env.CRON_SECRET;
     const authHeader = req.headers.authorization;
     
@@ -3054,7 +3096,7 @@ export function registerRoutes(
           <div style="background: #1e1e2e; padding: 20px; border-radius: 12px; text-align: center; margin: 20px 0;">
             <span style="font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #8b5cf6;">${code}</span>
           </div>
-          <p>Sign up at <a href="https://eventfoldstudio.com" style="color: #8b5cf6;">eventfoldstudio.com</a>, head to your Dashboard, and redeem this code instantly.</p>
+          <p>Sign up at <a href="${getSafeTemplateBaseUrl("https://eventfoldstudio.com")}" style="color: #8b5cf6;">${getSafeTemplateBaseUrl("https://eventfoldstudio.com").replace(/^https?:\/\//, "")}</a>, head to your Dashboard, and redeem this code instantly.</p>
         `;
 
         await sendPromotionalEmail(lead.email, "Your Free EventFold Studio Credit! 🎁", emailHtml);
@@ -4106,6 +4148,8 @@ export function registerRoutes(
           status: project.status,
           finalizedAt: project.finalizedAt,
           previewsExpireAt: project.previewsExpireAt,
+          previewsClearedAt: project.previewsClearedAt,
+          isExpired: isSelectionProjectExpired(project),
         },
         studio,
         photos,
@@ -4131,13 +4175,11 @@ export function registerRoutes(
         .limit(1);
 
       if (!project) return res.status(404).json({ error: "Gallery not found" });
-      if (project.pinCode && String(req.body?.pin || "").trim() !== project.pinCode) {
-        return res.status(403).json({ error: "Invalid PIN" });
-      }
-      if (project.status === "finalized") {
-        return res.status(409).json({
-          error: "This selection has already been finalized. Contact your studio if you need changes.",
-        });
+      const mutationError = getPublicSelectionMutationError(project, req.body?.pin, {
+        finalizedMessage: "This selection has already been finalized. Contact your studio if you need changes.",
+      });
+      if (mutationError) {
+        return res.status(mutationError.status).json({ error: mutationError.error });
       }
 
       const [photo] = await database
@@ -4199,8 +4241,11 @@ export function registerRoutes(
         .limit(1);
 
       if (!project) return res.status(404).json({ error: "Gallery not found" });
-      if (project.pinCode && String(req.body?.pin || "").trim() !== project.pinCode) {
-        return res.status(403).json({ error: "Invalid PIN" });
+      const mutationError = getPublicSelectionMutationError(project, req.body?.pin, {
+        finalizedMessage: "This selection has already been finalized.",
+      });
+      if (mutationError) {
+        return res.status(mutationError.status).json({ error: mutationError.error });
       }
 
       const photos = await database

@@ -837,8 +837,10 @@ function getStorage(): IStorage {
 
 export const storage = new Proxy({}, {
   get: (_target, prop) => {
-    return (getStorage() as any)[prop];
-  }
+    const instance = getStorage() as any;
+    const value = instance[prop];
+    return typeof value === "function" ? value.bind(instance) : value;
+  },
 }) as IStorage;
 
 

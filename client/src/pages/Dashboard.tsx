@@ -1634,23 +1634,38 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
 
         {modeFilteredAlbums.length === 0 ? (
 
-          <div id="tour-gallery" className="flex flex-col items-center justify-center py-32 glass rounded-[3rem] border-dashed border-white/10">
-            <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mb-6">
-              <LayoutGrid className="w-10 h-10 text-white/20" />
+          <div id="tour-gallery" className="flex flex-col items-center justify-center py-20 md:py-28 px-6 glass rounded-[3rem] border-dashed border-white/10 text-center">
+            <div className="w-20 h-20 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center mb-6">
+              {dashboardMode === 'lab' ? (
+                <LayoutGrid className="w-10 h-10 text-white/30" />
+              ) : (
+                <Sparkles className="w-9 h-9 text-primary" />
+              )}
             </div>
             <h3 className="text-2xl font-bold mb-2">
-              {dashboardMode === 'lab' ? 'Lab Suite Empty' : 'Workspace Empty'}
+              {dashboardMode === 'lab' ? 'Lab Suite Empty' : 'Create Your First 3D Album'}
             </h3>
-            <p className="text-white/40 mb-8 max-w-sm text-center">
+            <p className="text-white/50 mb-6 max-w-md text-sm leading-relaxed">
               {dashboardMode === 'lab' 
                 ? 'Your Lab Owner suite has no albums. Create a new album under the Lab tab to begin.' 
-                : 'Your digital shelf is waiting for its first masterpiece. Start your journey now.'}
+                : 'Upload your covers and panoramic spreads, or try our pre-loaded Sample Wedding Album to preview the 3D flipbook locally. Nothing is published or deducted until you confirm.'}
             </p>
-            <Link href={`/create?mode=${dashboardMode}`}>
-              <Button size="lg" className="rounded-2xl px-10">
-                Create Album
-              </Button>
-            </Link>
+            <div className="flex flex-col sm:flex-row items-center gap-3">
+              <Link href={`/create?mode=${dashboardMode}`}>
+                <Button size="lg" className="rounded-2xl px-8 font-bold">
+                  <Plus className="w-4 h-4 mr-2" />
+                  {dashboardMode === 'lab' ? 'Create Album' : 'Create First Album'}
+                </Button>
+              </Link>
+              {dashboardMode !== 'lab' && (
+                <Link href={`/create?mode=${dashboardMode}&sample=true`}>
+                  <Button size="lg" variant="outline" className="rounded-2xl px-7 border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary font-bold">
+                    <Sparkles className="w-4 h-4 mr-2" />
+                    Try Sample Wedding
+                  </Button>
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
           <div id="tour-gallery" className="grid grid-cols-2 lg:grid-cols-3 gap-4 md:gap-8 pb-32 w-full">
@@ -1679,7 +1694,7 @@ export default function Dashboard({ initialTool = 'albums' }: { initialTool?: 'a
             </DialogTitle>
             <DialogDescription className="text-xs text-white/45">
               {upgradeContext === 'selection'
-                ? 'Choose a Monthly or Yearly plan for unlimited Photo Selection (up to 3,000 photos/event) + 3D Digital Albums.'
+                ? 'Choose a Monthly or Yearly plan for unlimited Photo Selection (up to 3,000 photos/event) + up to 3 3D Digital Albums/day.'
                 : `${user?.credits || 0} album credits available. Apply a promo code or choose a plan below.`}
             </DialogDescription>
           </DialogHeader>

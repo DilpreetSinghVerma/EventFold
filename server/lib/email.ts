@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { getSafeTemplateBaseUrl, isStagingEmailBlocked } from './staging';
 
 // Priorities: GMAIL_APP_PASSWORD -> RESEND_API_KEY -> SIMULATION
 const GMAIL_EMAIL = process.env.GMAIL_EMAIL || 'eventfoldstudio@gmail.com';
@@ -18,12 +19,15 @@ const gmailTransporter = GMAIL_PASSWORD ? nodemailer.createTransport({
     maxMessages: 100,
 }) : null;
 
+const getGmailTransporter = () => (isStagingEmailBlocked() ? null : gmailTransporter);
+const getResendApiKey = () => (isStagingEmailBlocked() ? undefined : RESEND_API_KEY);
+
 
 export async function sendVerificationEmail(email: string, code: string) {
     let sentVia = '';
 
     // 1. Try Nodemailer/Gmail (Reliable for free accounts)
-    if (gmailTransporter) {
+    if (getGmailTransporter()) {
         const mailOptions = {
             from: `"EventFold" <${GMAIL_EMAIL}>`,
             to: email,
@@ -32,7 +36,7 @@ export async function sendVerificationEmail(email: string, code: string) {
         };
 
         try {
-            await gmailTransporter.sendMail(mailOptions);
+            await getGmailTransporter()!.sendMail(mailOptions);
             console.log(`[GMAIL] Verification email sent to ${email}`);
             sentVia = 'GMAIL';
         } catch (error) {
@@ -42,9 +46,9 @@ export async function sendVerificationEmail(email: string, code: string) {
     }
 
     // 2. Try Resend (If no Gmail password set or Gmail failed)
-    if (!sentVia && RESEND_API_KEY) {
+    if (!sentVia && getResendApiKey()) {
         const { Resend } = await import('resend');
-        const resend = new Resend(RESEND_API_KEY);
+        const resend = new Resend(getResendApiKey());
         try {
             await resend.emails.send({
                 from: 'EventFold <onboarding@resend.dev>',
@@ -69,9 +73,9 @@ export async function sendSubscriptionReminder(email: string, daysLeft: number, 
     const subject = `Action Required: Your EventFold ${plan.toUpperCase()} Access Expires in ${daysLeft} Days ⏳`;
     const html = reminderTemplate(daysLeft, plan, name);
 
-    if (gmailTransporter) {
+    if (getGmailTransporter()) {
         try {
-            await gmailTransporter.sendMail({
+            await getGmailTransporter()!.sendMail({
                 from: `"EventFold" <${GMAIL_EMAIL}>`,
                 to: email,
                 subject,
@@ -82,10 +86,10 @@ export async function sendSubscriptionReminder(email: string, daysLeft: number, 
         } catch (error) {
             console.error('[GMAIL] Failed to send reminder:', error);
         }
-    } else if (RESEND_API_KEY) {
+    } else if (getResendApiKey()) {
         try {
             const { Resend } = await import('resend');
-            const resend = new Resend(RESEND_API_KEY);
+            const resend = new Resend(getResendApiKey());
             await resend.emails.send({
                 from: 'EventFold <notifications@resend.dev>',
                 to: email,
@@ -107,9 +111,9 @@ export async function sendSubscriptionExpiredEmail(email: string, plan: string, 
     const subject = `Notice: Your EventFold ${plan.toUpperCase()} Subscription Has Expired ⚠️`;
     const html = subscriptionExpiredTemplate(plan, name);
 
-    if (gmailTransporter) {
+    if (getGmailTransporter()) {
         try {
-            await gmailTransporter.sendMail({
+            await getGmailTransporter()!.sendMail({
                 from: `"EventFold" <${GMAIL_EMAIL}>`,
                 to: email,
                 subject,
@@ -120,10 +124,10 @@ export async function sendSubscriptionExpiredEmail(email: string, plan: string, 
         } catch (error) {
             console.error('[GMAIL] Failed to send subscription expired email:', error);
         }
-    } else if (RESEND_API_KEY) {
+    } else if (getResendApiKey()) {
         try {
             const { Resend } = await import('resend');
-            const resend = new Resend(RESEND_API_KEY);
+            const resend = new Resend(getResendApiKey());
             await resend.emails.send({
                 from: 'EventFold <notifications@resend.dev>',
                 to: email,
@@ -144,7 +148,7 @@ export async function sendSubscriptionExpiredEmail(email: string, plan: string, 
 export async function sendPasswordResetEmail(email: string, code: string) {
     let sentVia = '';
 
-    if (gmailTransporter) {
+    if (getGmailTransporter()) {
         const mailOptions = {
             from: `"EventFold" <${GMAIL_EMAIL}>`,
             to: email,
@@ -153,7 +157,7 @@ export async function sendPasswordResetEmail(email: string, code: string) {
         };
 
         try {
-            await gmailTransporter.sendMail(mailOptions);
+            await getGmailTransporter()!.sendMail(mailOptions);
             console.log(`[GMAIL] Password reset email sent to ${email}`);
             sentVia = 'GMAIL';
         } catch (error) {
@@ -188,7 +192,7 @@ function reminderTemplate(daysLeft: number, plan: string, name?: string) {
             <p style="line-height: 1.6; color: rgba(255,255,255,0.7); text-align: center;">Your professional cinematic workspace and all shared client albums will move to a limited state in ${daysLeft} days. Renew now to maintain your elite standing and unlimited cloud delivery.</p>
             
             <div style="text-align: center; margin-top: 40px;">
-                <a href="https://www.eventfoldstudio.com/dashboard" style="background: #8b5cf6; color: white; padding: 18px 40px; border-radius: 12px; text-decoration: none; font-weight: bold; font-size: 16px; display: inline-block; box-shadow: 0 10px 20px rgba(139, 92, 246, 0.3);">RENEW ACCESS NOW</a>
+                <a href="${getSafeTemplateBaseUrl()}/dashboard" style="background: #8b5cf6; color: white; padding: 18px 40px; border-radius: 12px; text-decoration: none; font-weight: bold; font-size: 16px; display: inline-block; box-shadow: 0 10px 20px rgba(139, 92, 246, 0.3);">RENEW ACCESS NOW</a>
             </div>
 
             <p style="color: rgba(255,255,255,0.2); font-size: 10px; text-align: center; margin-top: 50px; text-transform: uppercase; letter-spacing: 2px;">Automated Security Notification · Do not reply</p>
@@ -216,7 +220,7 @@ function subscriptionExpiredTemplate(plan: string, name?: string) {
             <p style="line-height: 1.6; color: rgba(255,255,255,0.7);">Don't worry — your existing hosted albums are safe! However, unlimited album creation and custom studio branding features are paused until renewal.</p>
             
             <div style="text-align: center; margin-top: 40px;">
-                <a href="https://www.eventfoldstudio.com/dashboard" style="background: #8b5cf6; color: white; padding: 18px 40px; border-radius: 12px; text-decoration: none; font-weight: bold; font-size: 16px; display: inline-block; box-shadow: 0 10px 20px rgba(139, 92, 246, 0.3);">RENEW SUBSCRIPTION NOW</a>
+                <a href="${getSafeTemplateBaseUrl()}/dashboard" style="background: #8b5cf6; color: white; padding: 18px 40px; border-radius: 12px; text-decoration: none; font-weight: bold; font-size: 16px; display: inline-block; box-shadow: 0 10px 20px rgba(139, 92, 246, 0.3);">RENEW SUBSCRIPTION NOW</a>
             </div>
 
             <p style="color: rgba(255,255,255,0.2); font-size: 10px; text-align: center; margin-top: 50px; text-transform: uppercase; letter-spacing: 2px;">Automated Security Notification · Do not reply</p>
@@ -259,8 +263,8 @@ function resetTemplate(code: string) {
 }
 
 export async function sendAlbumNearExpiryEmail(email: string, albumTitle: string, hoursRemaining: number) {
-    if (gmailTransporter) {
-        const dashboardUrl = `https://www.eventfoldstudio.com/dashboard`;
+    if (getGmailTransporter()) {
+        const dashboardUrl = `${getSafeTemplateBaseUrl()}/dashboard`;
         const mailOptions = {
             from: `"EventFold" <${GMAIL_EMAIL}>`,
             to: email,
@@ -269,7 +273,7 @@ export async function sendAlbumNearExpiryEmail(email: string, albumTitle: string
         };
 
         try {
-            await gmailTransporter.sendMail(mailOptions);
+            await getGmailTransporter()!.sendMail(mailOptions);
             console.log(`[GMAIL] Album Near Expiry email sent to ${email} for "${albumTitle}"`);
             return true;
         } catch (error) {
@@ -282,8 +286,8 @@ export async function sendAlbumNearExpiryEmail(email: string, albumTitle: string
 }
 
 export async function sendAlbumExpiredEmail(email: string, albumTitle: string) {
-    if (gmailTransporter) {
-        const dashboardUrl = `https://www.eventfoldstudio.com/dashboard`;
+    if (getGmailTransporter()) {
+        const dashboardUrl = `${getSafeTemplateBaseUrl()}/dashboard`;
         const mailOptions = {
             from: `"EventFold" <${GMAIL_EMAIL}>`,
             to: email,
@@ -292,7 +296,7 @@ export async function sendAlbumExpiredEmail(email: string, albumTitle: string) {
         };
 
         try {
-            await gmailTransporter.sendMail(mailOptions);
+            await getGmailTransporter()!.sendMail(mailOptions);
             console.log(`[GMAIL] Album Expired email sent to ${email} for "${albumTitle}"`);
             return true;
         } catch (error) {
@@ -356,8 +360,8 @@ function expiredAlbumTemplate(albumTitle: string, dashboardUrl: string) {
 }
 
 export async function sendAlbumPublishedEmail(email: string, albumTitle: string, albumId: string) {
-    if (gmailTransporter) {
-        const albumUrl = `https://www.eventfoldstudio.com/album/${albumId}?shared=true`;
+    if (getGmailTransporter()) {
+        const albumUrl = `${getSafeTemplateBaseUrl()}/album/${albumId}?shared=true`;
         const mailOptions = {
             from: `"EventFold" <${GMAIL_EMAIL}>`,
             to: email,
@@ -366,7 +370,7 @@ export async function sendAlbumPublishedEmail(email: string, albumTitle: string,
         };
 
         try {
-            await gmailTransporter.sendMail(mailOptions);
+            await getGmailTransporter()!.sendMail(mailOptions);
             console.log(`[GMAIL] Album Published email sent to ${email} for "${albumTitle}"`);
             return true;
         } catch (error) {
@@ -379,8 +383,8 @@ export async function sendAlbumPublishedEmail(email: string, albumTitle: string,
 }
 
 export async function sendAlbumMilestoneEmail(email: string, albumTitle: string, viewCount: number) {
-    if (gmailTransporter) {
-        const dashboardUrl = `https://www.eventfoldstudio.com/dashboard`;
+    if (getGmailTransporter()) {
+        const dashboardUrl = `${getSafeTemplateBaseUrl()}/dashboard`;
         const mailOptions = {
             from: `"EventFold" <${GMAIL_EMAIL}>`,
             to: email,
@@ -389,7 +393,7 @@ export async function sendAlbumMilestoneEmail(email: string, albumTitle: string,
         };
 
         try {
-            await gmailTransporter.sendMail(mailOptions);
+            await getGmailTransporter()!.sendMail(mailOptions);
             console.log(`[GMAIL] Album Milestone email sent to ${email} for "${albumTitle}" (${viewCount} views)`);
             return true;
         } catch (error) {
@@ -463,7 +467,7 @@ function albumMilestoneTemplate(albumTitle: string, viewCount: number, dashboard
 }
 
 export async function sendPromotionalEmail(email: string, subject: string, messageHtml: string) {
-    if (gmailTransporter) {
+    if (getGmailTransporter()) {
         const mailOptions = {
             from: `"EventFold" <${GMAIL_EMAIL}>`,
             to: email,
@@ -472,7 +476,7 @@ export async function sendPromotionalEmail(email: string, subject: string, messa
         };
 
         try {
-            await gmailTransporter.sendMail(mailOptions);
+            await getGmailTransporter()!.sendMail(mailOptions);
             console.log(`[GMAIL] Promotional email sent to ${email} - Subject: "${subject}"`);
             return true;
         } catch (error) {
@@ -519,7 +523,7 @@ export async function sendSubscriptionConfirmationEmail(
     plan: string,
     expiresAt: Date
 ) {
-    if (gmailTransporter) {
+    if (getGmailTransporter()) {
         const planLabel =
             plan === 'pro' ? 'Studio Monthly' :
             plan === 'elite' ? 'Elite Yearly' :
@@ -535,7 +539,7 @@ export async function sendSubscriptionConfirmationEmail(
         };
 
         try {
-            await gmailTransporter.sendMail(mailOptions);
+            await getGmailTransporter()!.sendMail(mailOptions);
             console.log(`[GMAIL] Subscription confirmation email sent to ${email} (${planLabel})`);
             return true;
         } catch (error) {
@@ -548,7 +552,7 @@ export async function sendSubscriptionConfirmationEmail(
 }
 
 function subscriptionConfirmationTemplate(name: string, planLabel: string, expiresAt: Date) {
-    const dashboardUrl = 'https://www.eventfoldstudio.com/dashboard';
+    const dashboardUrl = '${getSafeTemplateBaseUrl()}/dashboard';
     const expiryStr = expiresAt.toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
     const isYearly = planLabel.toLowerCase().includes('yearly');
     const accentColor = isYearly ? '#f59e0b' : '#8b5cf6';
@@ -621,7 +625,7 @@ function subscriptionConfirmationTemplate(name: string, planLabel: string, expir
 }
 
 export async function sendReferralRewardEmail(email: string, name: string) {
-    if (gmailTransporter) {
+    if (getGmailTransporter()) {
         const mailOptions = {
             from: `"EventFold" <${GMAIL_EMAIL}>`,
             to: email,
@@ -630,7 +634,7 @@ export async function sendReferralRewardEmail(email: string, name: string) {
         };
 
         try {
-            await gmailTransporter.sendMail(mailOptions);
+            await getGmailTransporter()!.sendMail(mailOptions);
             console.log(`[GMAIL] Referral reward email sent to ${email}`);
             return true;
         } catch (error) {
@@ -643,7 +647,7 @@ export async function sendReferralRewardEmail(email: string, name: string) {
 }
 
 function referralRewardEmailTemplate(name: string) {
-    const dashboardUrl = "https://www.eventfoldstudio.com/dashboard";
+    const dashboardUrl = "${getSafeTemplateBaseUrl()}/dashboard";
     return `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 40px; border: 1px solid #c084fc; border-radius: 24px; background: #030303; color: white; box-shadow: 0 10px 30px rgba(192, 132, 252, 0.15);">
             <div style="text-align: center; margin-bottom: 30px;">
@@ -706,9 +710,9 @@ export async function sendSelectionFinalizedEmail(params: SelectionFinalizedEmai
     const subject = `Selection Finalized: "${projectTitle}" (${selectedCount}/${totalCount} photos)`;
     const html = selectionFinalizedTemplate(params);
 
-    if (gmailTransporter) {
+    if (getGmailTransporter()) {
         try {
-            await gmailTransporter.sendMail({
+            await getGmailTransporter()!.sendMail({
                 from: `"EventFold" <${GMAIL_EMAIL}>`,
                 to: email,
                 subject,
@@ -719,10 +723,10 @@ export async function sendSelectionFinalizedEmail(params: SelectionFinalizedEmai
         } catch (error) {
             console.error('[GMAIL] Failed to send selection finalized email:', error);
         }
-    } else if (RESEND_API_KEY) {
+    } else if (getResendApiKey()) {
         try {
             const { Resend } = await import('resend');
-            const resend = new Resend(RESEND_API_KEY);
+            const resend = new Resend(getResendApiKey());
             await resend.emails.send({
                 from: 'EventFold <notifications@resend.dev>',
                 to: email,
@@ -744,7 +748,7 @@ export async function sendSelectionFinalizedEmail(params: SelectionFinalizedEmai
 
 function selectionFinalizedTemplate(params: SelectionFinalizedEmailParams): string {
     const { studioName, projectTitle, clientName, selectedCount, totalCount, folderBreakdown } = params;
-    const sorterUrl = 'https://www.eventfoldstudio.com/selection';
+    const sorterUrl = '${getSafeTemplateBaseUrl()}/selection';
     const greeting = studioName ? `Hi ${escapeHtml(studioName)},` : 'Hello,';
     const safeTitle = escapeHtml(projectTitle);
     const safeClient = clientName ? escapeHtml(clientName) : null;

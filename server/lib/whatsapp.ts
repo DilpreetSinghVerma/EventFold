@@ -1,5 +1,6 @@
 // @ts-ignore
 import fetch from 'node-fetch';
+import { isStagingNotificationsBlocked } from './staging';
 
 /**
  * Clean and format phone numbers to international standard without '+' prefix
@@ -23,6 +24,11 @@ export async function sendWhatsAppNotification(
 ) {
   if (!toPhone) {
     console.log('[WHATSAPP] No phone number provided for notification');
+    return;
+  }
+
+  if (isStagingNotificationsBlocked()) {
+    console.log(`[STAGING WHATSAPP BLOCKED/SIMULATED] To: +${formatWhatsAppNumber(toPhone)} | Message: ${message}`);
     return;
   }
 
