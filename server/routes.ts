@@ -13,6 +13,7 @@ import Stripe from "stripe";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 import JSZip from "jszip";
+import { buildMacCommand, buildWindowsBat } from "./lib/selection-sorter";
 import {
   getPaymentGatewayBlockError,
   getRazorpayWebhookSecret,
@@ -3323,13 +3324,6 @@ export function registerRoutes(
   // PHOTO SELECTION & ORIGINAL FILE SORTER SCRIPT APIs
   // ══════════════════════════════════════════════════════════════════════════
 
-  const sanitizeScriptPathSegment = (value: string): string =>
-    String(value || "")
-      .replace(/["%&|<>^!\r\n`$;]/g, "")
-      .replace(/[\\/]+/g, "")
-      .trim();
-
-  const RAW_EXTENSIONS = ["CR2", "CR3", "NEF", "ARW", "DNG", "RAF", "ORF", "RW2"];
   const ACTIVE_PREVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days for client selection
   const FINALIZED_PREVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days after finalization for script download
 
@@ -3848,176 +3842,6 @@ export function registerRoutes(
           ),
         ].join("\r\n");
 
-      const buildMacCommand = (titleLabel: string, picks: any[], totalCount: number) => {
-        const lines: string[] = [
-          "#!/bin/bash",
-          `# EventFold Original Photo Sorter - ${titleLabel}`,
-          `# Selected: ${picks.length} / ${totalCount}`,
-          'cd "$(dirname "$0")" || exit 1',
-          "",
-          "# Safety check: verify this script is inside the right event folder before touching any files",
-          "MATCH_FOUND=0",
-          "check_match() {",
-          '  local folder="$1"',
-          '  local file="$2"',
-          '  if [ -n "$folder" ] && [ "$folder" != "All Photos" ] && [ -f "$folder/$file" ]; then MATCH_FOUND=$((MATCH_FOUND+1)); fi',
-          '  if [ -f "$file" ]; then MATCH_FOUND=$((MATCH_FOUND+1)); fi',
-          "}",
-        ];
-
-        for (const p of picks) {
-          const folder = sanitizeScriptPathSegment(p.folderName);
-          const file = sanitizeScriptPathSegment(p.originalFilename);
-          if (!file) continue;
-          lines.push(`check_match "${folder}" "${file}"`);
-        }
-
-        lines.push(
-          "",
-          'if [ "$MATCH_FOUND" -eq 0 ]; then',
-          '  echo "========================================"',
-          '  echo "ERROR: Wrong folder!"',
-          '  echo "None of the selected photos for this event were found in:"',
-          "  pwd",
-          '  echo "Please move this file into your Original Photos folder and run it again."',
-          '  echo "Nothing was moved."',
-          '  echo "========================================"',
-          "  exit 1",
-          "fi",
-          "",
-          'mkdir -p "Selected"',
-          "SELECTED_COPIED=0",
-          "",
-          "copy_selected() {",
-          '  local folder="$1"',
-          '  local file="$2"',
-          '  if [ -n "$folder" ] && [ "$folder" != "All Photos" ] && [ -f "$folder/$file" ]; then',
-          '    mkdir -p "Selected/$folder"',
-          '    cp -n "$folder/$file" "Selected/$folder/" && SELECTED_COPIED=$((SELECTED_COPIED+1))',
-          '  elif [ -f "$file" ]; then',
-          '    cp -n "$file" "Selected/" && SELECTED_COPIED=$((SELECTED_COPIED+1))',
-          "  fi",
-          "}",
-          ""
-        );
-
-        for (const p of picks) {
-          const folder = sanitizeScriptPathSegment(p.folderName);
-          const file = sanitizeScriptPathSegment(p.originalFilename);
-          if (!file) continue;
-          lines.push(`copy_selected "${folder}" "${file}"`);
-          if (includeRaw) {
-            const stem = file.replace(/\.[^.]+$/, "");
-            for (const ext of RAW_EXTENSIONS) {
-              lines.push(`copy_selected "${folder}" "${stem}.${ext}"`);
-              lines.push(`copy_selected "${folder}" "${stem}.${ext.toLowerCase()}"`);
-            }
-          }
-        }
-
-        lines.push(
-          "",
-          'echo "========================================"',
-          'echo "EventFold Photo Sorter Complete!"',
-          'echo "Copied to Selected/: $SELECTED_COPIED (originals untouched)"',
-          'echo "========================================"'
-        );
-        return lines.join("\n");
-      };
-
-      const buildWindowsBat = (titleLabel: string, picks: any[], totalCount: number) => {
-        const bat: string[] = [
-          "@echo off",
-          "chcp 65001 >nul",
-          "setlocal EnableExtensions",
-          'cd /d "%~dp0"',
-          "echo ========================================================",
-          `echo   EventFold Original Photo Sorter - ${sanitizeScriptPathSegment(titleLabel)}`,
-          `echo   Client Selected: ${picks.length} of ${totalCount} photos`,
-          "echo ========================================================",
-          "echo.",
-          "REM Safety check: verify this script is inside the right event folder before copying anything",
-          "set /a MATCH_FOUND=0",
-        ];
-
-        for (const p of picks) {
-          const folder = sanitizeScriptPathSegment(p.folderName);
-          const file = sanitizeScriptPathSegment(p.originalFilename);
-          if (!file) continue;
-          if (folder && folder !== "All Photos") {
-            bat.push(`if exist "${folder}\\${file}" set /a MATCH_FOUND+=1`);
-          }
-          bat.push(`if exist "${file}" set /a MATCH_FOUND+=1`);
-        }
-
-        bat.push(
-          "if %MATCH_FOUND% EQU 0 (",
-          "  echo [ERROR] Wrong folder! None of this event's photos were found here:",
-          "  echo         %CD%",
-          "  echo.",
-          "  echo Please copy this script INSIDE your Original Photos folder for:",
-          `  echo   "${sanitizeScriptPathSegment(titleLabel)}"`,
-          "  echo and double-click it again. Nothing was copied!",
-          "  echo.",
-          "  pause",
-          "  exit /b 1",
-          ")",
-          "",
-          'if not exist "Selected" mkdir "Selected"',
-          "set /a SEL_COUNT=0",
-          "",
-          "echo Copying selected photos to Selected folder..."
-        );
-
-        for (const p of picks) {
-          const folder = sanitizeScriptPathSegment(p.folderName);
-          const file = sanitizeScriptPathSegment(p.originalFilename);
-          if (!file) continue;
-
-          if (folder && folder !== "All Photos") {
-            bat.push(
-              `if exist "${folder}\\${file}" (`,
-              `  if not exist "Selected\\${folder}" mkdir "Selected\\${folder}"`,
-              `  copy /Y "${folder}\\${file}" "Selected\\${folder}\\" >nul && set /a SEL_COUNT+=1`,
-              `) else if exist "${file}" (`,
-              `  copy /Y "${file}" "Selected\\" >nul && set /a SEL_COUNT+=1`,
-              ")"
-            );
-          } else {
-            bat.push(`if exist "${file}" copy /Y "${file}" "Selected\\" >nul && set /a SEL_COUNT+=1`);
-          }
-
-          if (includeRaw) {
-            const stem = file.replace(/\.[^.]+$/, "");
-            for (const ext of RAW_EXTENSIONS) {
-              if (folder && folder !== "All Photos") {
-                bat.push(
-                  `if exist "${folder}\\${stem}.${ext}" (`,
-                  `  if not exist "Selected\\${folder}" mkdir "Selected\\${folder}"`,
-                  `  copy /Y "${folder}\\${stem}.${ext}" "Selected\\${folder}\\" >nul`,
-                  `) else if exist "${stem}.${ext}" (`,
-                  `  copy /Y "${stem}.${ext}" "Selected\\" >nul`,
-                  ")"
-                );
-              } else {
-                bat.push(`if exist "${stem}.${ext}" copy /Y "${stem}.${ext}" "Selected\\" >nul`);
-              }
-            }
-          }
-        }
-
-        bat.push(
-          "",
-          "echo.",
-          "echo ========================================================",
-          "echo   Done! Copied %SEL_COUNT% photo(s) to Selected\\",
-          "echo   (Original photos remain untouched)",
-          "echo ========================================================",
-          "pause"
-        );
-        return bat.join("\r\n");
-      };
-
       // Group selected photos by folder name; if multiple folders have picks, bundle per-folder scripts into a ZIP
       const folderGroups = new Map<string, any[]>();
       for (const p of selectedPhotos) {
@@ -4053,12 +3877,12 @@ export function registerRoutes(
             zip.file(`Selected_${folderSlug}.txt`, buildPlainTxt(titleLabel, folderPicks, folderTotal));
             readmeLines.push(`- ${folderLabel}: Selected_${folderSlug}.txt (${folderPicks.length} selected)`);
           } else if (format === "sh" || format === "mac") {
-            zip.file(`Sort_${folderSlug}.command`, buildMacCommand(titleLabel, folderPicks, folderTotal), {
+            zip.file(`Sort_${folderSlug}.command`, buildMacCommand(titleLabel, folderPicks, folderTotal, includeRaw), {
               unixPermissions: "755",
             });
             readmeLines.push(`- ${folderLabel}: Sort_${folderSlug}.command (${folderPicks.length} selected)`);
           } else {
-            zip.file(`Sort_${folderSlug}.bat`, buildWindowsBat(titleLabel, folderPicks, folderTotal));
+            zip.file(`Sort_${folderSlug}.bat`, buildWindowsBat(titleLabel, folderPicks, folderTotal, includeRaw));
             readmeLines.push(`- ${folderLabel}: Sort_${folderSlug}.bat (${folderPicks.length} selected)`);
           }
         }
@@ -4079,12 +3903,12 @@ export function registerRoutes(
       if (format === "sh" || format === "mac") {
         res.setHeader("Content-Type", "application/x-sh; charset=utf-8");
         res.setHeader("Content-Disposition", `attachment; filename="Sort_${safeTitleSlug}.command"`);
-        return res.send(buildMacCommand(project.title, selectedPhotos, allPhotos.length));
+        return res.send(buildMacCommand(project.title, selectedPhotos, allPhotos.length, includeRaw));
       }
 
       res.setHeader("Content-Type", "application/bat; charset=utf-8");
       res.setHeader("Content-Disposition", `attachment; filename="Sort_${safeTitleSlug}.bat"`);
-      res.send(buildWindowsBat(project.title, selectedPhotos, allPhotos.length));
+      res.send(buildWindowsBat(project.title, selectedPhotos, allPhotos.length, includeRaw));
     } catch (e: any) {
       console.error("Failed to generate sorter script:", e);
       res.status(500).json({ error: "Failed to generate sorter script" });
