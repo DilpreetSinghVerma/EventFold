@@ -207,4 +207,30 @@ describe("Express album & plan-limit routes (isolated MemStorage)", () => {
     const activeBody = await activeRes.json();
     assert.equal(activeBody.title, "Active Album");
   });
+
+  it("replaces media in place only for its album owner", async () => {
+    const owner = await storage.createUser({ email: "replace-owner@example.test", name: "Owner", role: "user", plan: "free", credits: 1, isVerified: 1 } as any);
+    const outsider = await storage.createUser({ email: "replace-outsider@example.test", name: "Other", role: "user", plan: "free", credits: 1, isVerified: 1 } as any);
+    currentUser = owner;
+    const album = await storage.createAlbum({ userId: owner.id, title: "Replacement test", date: "2026-12-30", theme: "royal", expiresAt: null } as any);
+    const sheet = await storage.createFile({ albumId: album.id, filePath: "https://example.test/old.jpg", fileType: "sheet", orderIndex: 2 });
+    const clip = await storage.createFile({ albumId: album.id, filePath: "https://example.test/old.mp4", fileType: "video", orderIndex: 5 });
+    const patch = (id: string, filePath: string) => fetch(baseUrl + "/api/files/" + id, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filePath }) });
+    currentUser = null;
+    assert.equal((await patch(sheet.id, "https://example.test/denied.jpg")).status, 401);
+    currentUser = outsider;
+    assert.equal((await patch(clip.id, "https://example.test/denied.mp4")).status, 403);
+    assert.equal((await storage.getFile(clip.id)).filePath, clip.filePath);
+    currentUser = owner;
+    for (const [original, url] of [[sheet, "https://example.test/new.jpg"], [clip, "https://example.test/new.mp4"]] as const) {
+      const response = await patch(original.id, url);
+      assert.equal(response.status, 200);
+      const updated = await response.json();
+      assert.equal(updated.id, original.id);
+      assert.equal(updated.albumId, album.id);
+      assert.equal(updated.fileType, original.fileType);
+      assert.equal(updated.orderIndex, original.orderIndex);
+      assert.equal(updated.filePath, url);
+    }
+  });
 });
