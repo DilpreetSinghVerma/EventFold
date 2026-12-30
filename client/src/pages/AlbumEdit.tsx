@@ -19,19 +19,25 @@ import {
   Trash2,
   Volume2,
   FolderHeart,
-  ImagePlus
+  ImagePlus,
+  Video,
+  RefreshCw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
+import { buildEditableSpreads, buildMediaOrders, replaceAlbumMedia, validateReplacement, type EditableSpread, type AlbumMedia } from '@shared/album-media';
 
 export default function AlbumEdit() {
   const { id } = useParams();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [album, setAlbum] = useState<any>(null);
-  const [files, setFiles] = useState<any[]>([]);
+  const [files, setFiles] = useState<EditableSpread[]>([]);
+  const [replacingId, setReplacingId] = useState<string | null>(null);
+  const replacementRef = React.useRef<HTMLInputElement>(null);
+  const replacementTarget = React.useRef<AlbumMedia | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
@@ -131,7 +137,7 @@ export default function AlbumEdit() {
         return finalUrl;
       };
 
-      const startIdx = files.length;
+      const startIdx = files.reduce((max, f) => Math.max(max, f.orderIndex), -1) + 1;
       const newFilesUploaded = [];
 
       for (let i = 0; i < selectedFiles.length; i++) {
@@ -157,7 +163,7 @@ export default function AlbumEdit() {
 
       const syncedFiles = await syncRes.json();
       
-      setFiles(prev => [...prev, ...syncedFiles].sort((a, b) => a.orderIndex - b.orderIndex));
+      setFiles(prev => [...prev, ...syncedFiles.map((f: AlbumMedia) => ({ ...f, videos: [] }))]);
 
       toast({ 
         title: "Sheets Added!", 
@@ -173,7 +179,64 @@ export default function AlbumEdit() {
     }
   };
 
+  const chooseReplacement = (target: AlbumMedia) => {
+    if (replacingId || uploadingSheets || saving) return;
+    replacementTarget.current = target;
+    const input = replacementRef.current;
+    if (!input) return;
+    input.accept = target.fileType === 'video' ? 'video/*' : 'image/*';
+    input.value = '';
+    input.click();
+  };
+
+  const handleMediaReplacement = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const target = replacementTarget.current;
+    const selected = e.target.files?.[0];
+    if (!target || !selected || replacingId) return;
+    const validation = validateReplacement(target.fileType, selected);
+    if (validation) {
+      toast({ title: 'Invalid replacement', description: validation, variant: 'destructive' });
+      e.target.value = '';
+      return;
+    }
+    setReplacingId(target.id);
+    try {
+      const replacement = target.fileType === 'sheet' ? await compressImage(selected) : selected;
+      const newMedia = await replaceAlbumMedia(target, replacement);
+      setFiles(prev => prev.map(spread => spread.id === target.id
+        ? { ...spread, ...newMedia }
+        : { ...spread, videos: spread.videos.map(video => video.id === target.id ? { ...video, ...newMedia } : video) }));
+      toast({ title: target.fileType === 'video' ? 'Video replaced' : 'Sheet replaced', description: 'Your existing album link and placement are unchanged.' });
+    } catch (err: any) {
+      toast({ title: 'Replacement failed', description: err.message || 'Please refresh and try again.', variant: 'destructive' });
+    } finally {
+      setReplacingId(null);
+      replacementTarget.current = null;
+      if (replacementRef.current) replacementRef.current.value = '';
+    }
+  };
+
+  const handleRemoveVideo = async (videoId: string) => {
+    if (replacingId || saving || uploadingSheets) return;
+    if (!window.confirm("Remove this video from the album? The sheet will remain unchanged.")) return;
+    setReplacingId(videoId);
+    try {
+      const response = await fetch('/api/files/' + encodeURIComponent(videoId), { method: 'DELETE' });
+      if (!response.ok) throw new Error('Unable to remove video.');
+      setFiles(prev => prev.map(spread => ({ ...spread, videos: spread.videos.filter(video => video.id !== videoId) })));
+      toast({ title: 'Video removed', description: 'The album sheet remains unchanged.' });
+    } catch (err: any) {
+      toast({ title: 'Remove failed', description: err.message, variant: 'destructive' });
+    } finally {
+      setReplacingId(null);
+    }
+  };
+
   const handleDeleteSheet = async (fileId: string) => {
+    if (files.some(f => f.id === fileId && f.videos.length > 0)) {
+      toast({ title: 'This spread contains a video', description: 'Replace the sheet, or remove its video before deleting the spread.', variant: 'destructive' });
+      return;
+    }
     if (!window.confirm("Are you sure you want to delete this sheet? This action cannot be undone.")) return;
     try {
       const res = await fetch(`/api/files/${fileId}`, { method: 'DELETE' });
@@ -346,7 +409,7 @@ export default function AlbumEdit() {
         
         // Use files included in the main album response
         const filesData = data.files || [];
-        setFiles(filesData.filter((f: any) => f.fileType === 'sheet').sort((a: any, b: any) => a.orderIndex - b.orderIndex));
+        setFiles(buildEditableSpreads(filesData));
         
         const front = filesData.find((f: any) => f.fileType === 'cover_front');
         const back = filesData.find((f: any) => f.fileType === 'cover_back');
@@ -366,20 +429,22 @@ export default function AlbumEdit() {
     setSaving(true);
     try {
       // 1. Update metadata
-      await fetch(`/api/albums/${id}`, {
+      const detailsRes = await fetch(`/api/albums/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, date, theme, bgMusicUrl, category })
       });
 
       // 2. Update sheet order
-      const fileOrders = files.map((f, i) => ({ id: f.id, orderIndex: i }));
-      await fetch(`/api/albums/${id}/files/order`, {
+      if (!detailsRes.ok) throw new Error('Unable to save album details');
+      const fileOrders = buildMediaOrders(files);
+      const orderRes = await fetch(`/api/albums/${id}/files/order`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fileOrders })
       });
 
+      if (!orderRes.ok) throw new Error("Unable to save sheet and video order");
       toast({ title: "Success", description: "Album details and order updated!", className: "bg-green-500 text-white" });
     } catch (err) {
       toast({ title: "Error", description: "Failed to save changes", variant: "destructive" });
@@ -414,7 +479,7 @@ export default function AlbumEdit() {
           </div>
           <Button 
             onClick={handleSave} 
-            disabled={saving}
+            disabled={saving || !!replacingId || uploadingSheets}
             className="rounded-xl px-6 bg-primary hover:bg-primary/90 text-white font-bold gap-2 shadow-lg shadow-primary/20"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -650,11 +715,12 @@ export default function AlbumEdit() {
                        <LayoutGrid className="w-4 h-4" />
                     </div>
                     <div>
-                       <h2 className="text-lg font-bold">Re-Arrange Sheets</h2>
-                       <p className="text-[10px] text-white/30 uppercase font-black tracking-widest mt-1">Drag and drop to change spread sequence</p>
+                       <h2 className="text-lg font-bold">Edit Sheets &amp; Videos</h2>
+                       <p className="text-[10px] text-white/30 uppercase font-black tracking-widest mt-1">Reorder spreads or replace media without changing the album link</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
+                    <input type="file" ref={replacementRef} onChange={handleMediaReplacement} className="hidden" aria-label="Choose replacement media" />
                     <input
                       type="file"
                       ref={sheetInputRef}
@@ -665,7 +731,7 @@ export default function AlbumEdit() {
                     />
                     <Button
                       onClick={() => sheetInputRef.current?.click()}
-                      disabled={uploadingSheets}
+                      disabled={uploadingSheets || !!replacingId || saving}
                       className="rounded-xl px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs gap-2 shadow-lg shadow-indigo-600/20 h-9 shrink-0"
                     >
                       {uploadingSheets ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
@@ -677,7 +743,7 @@ export default function AlbumEdit() {
                   </div>
                </div>
 
-               <Reorder.Group axis="y" values={files} onReorder={setFiles} className="space-y-4">
+               <Reorder.Group axis="y" values={files} onReorder={next => { if (!replacingId && !saving && !uploadingSheets) setFiles(next); }} className="space-y-4">
                  {files.map((file) => (
                    <Reorder.Item 
                      key={file.id} 
@@ -686,7 +752,7 @@ export default function AlbumEdit() {
                    >
                      <motion.div 
                         whileHover={{ scale: 1.01 }}
-                        className="bg-white/[0.03] hover:bg-white/[0.08] border border-white/5 rounded-2xl p-4 flex items-center gap-6 transition-colors shadow-lg"
+                        className="bg-white/[0.03] hover:bg-white/[0.08] border border-white/5 rounded-2xl p-4 flex flex-wrap items-center gap-4 transition-colors shadow-lg"
                      >
                         <div className="flex items-center gap-4">
                            <div className="text-[10px] font-black text-white/20 italic group-hover:text-primary transition-colors">
@@ -708,13 +774,22 @@ export default function AlbumEdit() {
                            <p className="text-[10px] text-white/20 uppercase tracking-widest font-black mt-1">Status: Optimized</p>
                         </div>
 
-                        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <div className="w-8 h-8 rounded-full border border-white/5 flex items-center justify-center bg-white/5 shrink-0">
-                               <ImageIcon className="w-4 h-4 text-white/20" />
-                            </div>
+                        <div className="flex items-center gap-2">
+                            <Button type="button" size="sm" variant="outline"
+                              disabled={!!replacingId || saving || uploadingSheets}
+                              onPointerDown={e => e.stopPropagation()}
+                              onClick={e => { e.stopPropagation(); chooseReplacement(file); }}
+                              className="h-9 rounded-xl gap-2 border-white/10 bg-white/5 text-white hover:bg-white/10">
+                              {replacingId === file.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                              Replace sheet
+                            </Button>
                             <Button 
                               variant="ghost" 
                               size="icon" 
+                              disabled={!!replacingId || saving || uploadingSheets || file.videos.length > 0}
+                              title={file.videos.length > 0 ? "Remove the video before deleting this spread" : "Delete sheet"}
+                              aria-label="Delete sheet"
+                              onPointerDown={e => e.stopPropagation()}
                               onClick={(e) => {
                                  e.stopPropagation();
                                  handleDeleteSheet(file.id);
@@ -724,6 +799,35 @@ export default function AlbumEdit() {
                                <Trash2 className="w-4 h-4" />
                             </Button>
                          </div>
+                         {file.videos.length > 0 && (
+                           <div className="w-full space-y-2 border-t border-white/10 pt-3">
+                             {file.videos.map(video => (
+                               <div key={video.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-black/20 p-2">
+                                 <video src={video.filePath} preload="metadata" muted className="w-20 h-12 object-cover rounded-lg bg-black" />
+                                 <div className="min-w-0 flex-1">
+                                   <p className="flex items-center gap-2 text-xs font-bold text-white/80"><Video className="w-4 h-4 text-primary" />{video.orderIndex % 2 === 0 ? 'Left page' : 'Right page'} video</p>
+                                   <p className="text-[10px] text-white/45 truncate">{video.filePath.split('/').pop()?.split('?')[0]}</p>
+                                 </div>
+                                 <Button type="button" size="sm" variant="outline"
+                                   disabled={!!replacingId || saving || uploadingSheets}
+                                   onPointerDown={e => e.stopPropagation()}
+                                   onClick={e => { e.stopPropagation(); chooseReplacement(video); }}
+                                   className="h-9 rounded-xl gap-2 border-white/10 bg-white/5 text-white hover:bg-white/10">
+                                   {replacingId === video.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                                   Replace video
+                                 </Button>
+                                 <Button type="button" size="icon" variant="ghost"
+                                   disabled={!!replacingId || saving || uploadingSheets}
+                                   onPointerDown={e => e.stopPropagation()}
+                                   onClick={e => { e.stopPropagation(); handleRemoveVideo(video.id); }}
+                                   aria-label="Remove video" title="Remove video"
+                                   className="h-9 w-9 rounded-xl text-red-400 hover:text-red-300 hover:bg-red-500/10">
+                                   <Trash2 className="w-4 h-4" />
+                                 </Button>
+                               </div>
+                             ))}
+                           </div>
+                         )}
                      </motion.div>
                    </Reorder.Item>
                  ))}
@@ -732,7 +836,7 @@ export default function AlbumEdit() {
                {files.length === 0 && (
                  <div className="py-20 text-center space-y-4 opacity-40">
                     <Loader2 className="w-12 h-12 animate-spin mx-auto text-white/10" />
-                    <p className="text-sm font-medium tracking-widest uppercase">Initializing Canvas...</p>
+                    <p className="text-sm font-medium tracking-widest uppercase">No sheets yet. Add sheets to get started.</p>
                  </div>
                )}
             </section>
